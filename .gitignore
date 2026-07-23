@@ -1,0 +1,40 @@
+# Dependencies
+node_modules/
+__pycache__/
+*.pyc
+venv/
+.env
+
+# Build output
+dist/
+build/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Sensitive data (NEVER commit these!)
+secrets.json
+credentials.json
+.env.local
+*.key
+push_config.py
+
+# WorkBuddy internal files (contain secrets/memory)
+.workbuddy/
+
+# Logs
+*.log
+data/update_report_*.txt
+data/test_*.jsonl
+data/auto_scraped_*.jsonl
+
+# Temp files
+*.tmp
+*.bak

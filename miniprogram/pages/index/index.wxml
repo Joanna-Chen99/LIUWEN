@@ -1,0 +1,110 @@
+<!--pages/index/index.wxml-->
+<view class="container">
+  <!-- 城市选择器 -->
+  <scroll-view class="city-bar" scroll-x enhanced show-scrollbar="{{false}}">
+    <block wx:for="{{cities}}" wx:key="code">
+      <view class="city-item {{currentCity === item.name ? 'active' : ''}}"
+        bindtap="onCityTap" data-city="{{item.name}}">
+        <text>{{item.name}}</text>
+      </view>
+    </block>
+  </scroll-view>
+
+  <!-- 数据状态栏（Phase 2 新增） -->
+  <view class="data-status-bar" wx:if="{{loading || dataSourceLabel || lastUpdateText}}">
+    <text class="status-text" wx:if="{{loading}}">⏳ 正在加载...</text>
+    <text class="status-text source-{{dataSource}}" wx:elif="{{dataSourceLabel}}">{{dataSourceLabel}}</text>
+    <text class="status-text update-time" wx:if="{{lastUpdateText && !loading}}">{{lastUpdateText}}</text>
+    <text class="status-text refresh-hint" wx:if="{{!loading && dataSource === 'fallback'}}">下拉可刷新</text>
+  </view>
+
+  <!-- 加载骨架屏 -->
+  <view class="skeleton-loading" wx:if="{{loading}}">
+    <view class="skeleton-card" wx:for="{{3}}" wx:key="*this">
+      <view class="skeleton-line long"></view>
+      <view class="skeleton-line medium"></view>
+      <view class="skeleton-line short"></view>
+    </view>
+  </view>
+
+  <!-- 日历条 -->
+  <scroll-view class="calendar-bar" scroll-x enhanced show-scrollbar="{{false}}">
+    <block wx:for="{{weekDays}}" wx:key="date">
+      <view class="calendar-day {{item.isToday ? 'today' : ''}} {{item.isWeekend ? 'weekend' : ''}} {{item.hasEvent ? 'has-event' : ''}}"
+        bindtap="onDateTap" data-date="{{item.date}}">
+        <text class="weekday">{{item.weekday}}</text>
+        <text class="day-num">{{item.day}}</text>
+      </view>
+    </block>
+  </scroll-view>
+
+  <!-- 快捷筛选 -->
+  <view class="filter-bar">
+    <scroll-view class="filter-scroll" scroll-x enhanced show-scrollbar="{{false}}">
+      <view class="filter-item {{currentFilter === 'all' ? 'active' : ''}}" bindtap="onFilterTap" data-filter="all">全部</view>
+      <view class="filter-item {{currentFilter === 'upcoming' ? 'active' : ''}}" bindtap="onFilterTap" data-filter="upcoming">即将到来</view>
+      <view class="filter-item {{currentFilter === 'weekend' ? 'active' : ''}}" bindtap="onFilterTap" data-filter="weekend">周末</view>
+      <view class="filter-item {{currentFilter === 'today' ? 'active' : ''}}" bindtap="onFilterTap" data-filter="today">今天</view>
+    </scroll-view>
+  </view>
+
+  <!-- 机构筛选 -->
+  <view class="filter-bar" style="padding-top: 10rpx;">
+    <scroll-view class="filter-scroll" scroll-x enhanced show-scrollbar="{{false}}">
+      <view class="filter-item {{selectedOrganizer === 'all' ? 'active' : ''}}" bindtap="onOrganizerTap" data-organizer="all">全部机构</view>
+      <block wx:for="{{organizers}}" wx:key="*this">
+        <view class="filter-item {{selectedOrganizer === item ? 'active' : ''}}" 
+          bindtap="onOrganizerTap" data-organizer="{{item}}">{{item}}</view>
+      </block>
+    </scroll-view>
+  </view>
+
+  <!-- 活动列表 -->
+  <view style="padding: 20rpx;">
+    <block wx:for="{{filteredEvents}}" wx:key="id">
+      <view class="event-card" bindtap="goToDetail" data-id="{{item.id}}">
+        <view class="event-header">
+          <text class="event-title">{{item.title}}</text>
+          <view class="favorite-btn" catchtap="toggleFavorite" data-id="{{item.id}}">
+            <text style="font-size: 44rpx;">{{item.isFavorited ? '★' : '☆'}}</text>
+          </view>
+        </view>
+        
+        <view class="event-time">
+          <text>📅 {{item.timeStr}}</text>
+          <text wx:if="{{item.status === 'ended'}}" class="tag tag-ended" style="margin-left: 16rpx;">已结束</text>
+        </view>
+        
+        <view class="event-location">
+          <text>📍 {{item.location.name}}</text>
+        </view>
+        
+        <view class="event-hosts">
+          <text>👤 {{item.hostsStr}}</text>
+        </view>
+        
+        <view class="event-tags">
+          <text class="tag tag-organizer">{{item.organizer}}</text>
+          <block wx:for="{{item.category}}" wx:key="*this" wx:for-item="cat">
+            <text class="tag tag-category">{{cat}}</text>
+          </block>
+        </view>
+        
+        <view class="event-desc">
+          <text>{{item.description}}</text>
+        </view>
+        
+        <view class="event-footer">
+          <text class="event-fee {{item.fee.includes('收费') ? 'paid' : ''}}">💰 {{item.fee}}</text>
+          <text class="text-secondary">查看详情 →</text>
+        </view>
+      </view>
+    </block>
+
+    <!-- 空状态 -->
+    <view class="empty-state" wx:if="{{filteredEvents.length === 0}}">
+      <text>暂无活动</text>
+      <text class="text-secondary" style="margin-top: 16rpx;">试试切换筛选条件</text>
+    </view>
+  </view>
+</view>

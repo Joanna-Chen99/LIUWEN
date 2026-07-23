@@ -1,0 +1,1 @@
+{"name": "getEvents", "version": "1.0.0", "description": "获取活动列表，支持城市/日期/机构筛选", "main": "index.js", "dependencies": {"wx-server-sdk": "~2.6.3"}}

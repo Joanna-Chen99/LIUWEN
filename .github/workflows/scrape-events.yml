@@ -1,0 +1,179 @@
+# GitHub Actions — 城市人文日历 自动数据更新
+# =============================================
+# 定时任务：每周四、周日 10:00 (UTC+8) 自动运行爬虫
+# 手动触发：在 Actions 页面点击 "Run workflow"
+#
+# 流程：
+#   1. 运行 Python 爬虫抓取各数据源
+#   2. 合并去重生成 events.json
+#   3. 推送到微信云开发数据库
+#   4. 失败时创建 Issue 告警
+
+name: 📅 自动抓取活动数据
+
+on:
+  # 定时触发（Cron 表达式，UTC 时间）
+  # 北京时间每周四 10:00 = UTC 02:00
+  # 北京时间每周日 10:00 = UTC 02:00
+  schedule:
+    - cron: '0 2 * * 4'    # 每周四
+    - cron: '0 2 * * 0'    # 每周日
+
+  # 手动触发（方便紧急更新）
+  workflow_dispatch:
+    inputs:
+      source:
+        description: '指定数据源（可选，默认全部）'
+        required: false
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - douban
+          - institutions
+          - gov
+      dry_run:
+        description: '试运行（不推送云端）'
+        required: false
+        default: false
+        type: boolean
+
+  # push 到 main 时也运行（用于测试）
+  push:
+    branches: [main]
+    paths:
+      - 'scraper/**'
+      - '.github/workflows/scrape-events.yml'
+
+permissions:
+  contents: read
+  issues: write  # 用于失败告警
+
+jobs:
+  scrape-and-push:
+    name: 抓取并推送活动数据
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      # ====== 1. 检出代码 ======
+      - name: 📥 检出代码
+        uses: actions/checkout@v4
+
+      # ====== 2. 设置 Python 环境 ======
+      - name: 🐍 设置 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      # ====== 3. 安装依赖 ======
+      - name: 📦 安装依赖
+        run: |
+          pip install requests beautifulsoup4 lxml
+
+# ====== 4. 运行自动更新脚本（爬取+验证+推送）======
+      - name: 🚀 运行自动更新
+        id: scraper
+        env:
+          WECHAT_APPID: ${{ secrets.WECHAT_APPID }}
+          WECHAT_APPSECRET: ${{ secrets.WECHAT_APPSECRET }}
+          ENV_ID: "cloud1-d4gfqy3l3f4c767e6"
+          SOURCE: "${{ github.event.inputs.source || 'all' }}"
+        run: |
+          DRY_RUN_FLAG=""
+          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
+            DRY_RUN_FLAG="--dry-run"
+          fi
+
+          echo "📅 开始自动更新流程..."
+          echo "   数据源: $SOURCE"
+          echo "   试运行: ${{ github.event.inputs.dry_run || 'false' }}"
+          echo ""
+
+          python3 auto_update.py --source "$SOURCE" $DRY_RUN_FLAG
+
+          # 统计结果
+          if [ -f data/auto_scraped_events.jsonl ]; then
+            EVENT_COUNT=$(grep -c '^{' data/auto_scraped_events.jsonl 2>/dev/null || echo "0")
+          else
+            EVENT_COUNT="0"
+          fi
+          echo "event_count=$EVENT_COUNT" >> $GITHUB_OUTPUT
+          echo ""
+          echo "✅ 自动更新完成，共获取 $EVENT_COUNT 条活动"
+
+      # ====== 5. 提交数据文件到仓库（作为备份）======
+      - name: 💾 提交爬取数据
+        if: steps.scraper.outputs.event_count != '0'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/auto_scraped_events.jsonl || true
+          git diff --cached --quiet || git commit -m "📅 自动更新活动数据 ($(date '+%Y-%m-%d %H:%M')) - ${{ steps.scraper.outputs.event_count }} 条"
+          git push || true
+
+      # ====== 6. 失败告警 ======
+      - name: 🚨 创建 Issue 告警
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const title = `🚨 数据抓取失败 - ${new Date().toLocaleDateString('zh-CN')}`;
+            const body = `
+            ## 数据抓取任务失败
+            
+            **时间**: ${new Date().toISOString()}
+            **触发方式**: `${{ github.event_name }}`
+            **运行 ID**: [#${{ github.run_id }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
+            
+            ### 可能的原因
+            - 数据源网站结构变化导致解析失败
+            - 网络连接问题或被反爬拦截
+            - 云函数服务异常
+            
+            ### 下一步
+            1. 查看 [运行日志](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) 确认错误详情
+            2. 如果是爬虫问题，可能需要更新 \`scraper/\` 中的解析逻辑
+            3. 可以手动触发重新运行：Actions → 此工作流 → Run workflow
+            
+            ---
+            *此 Issue 由 GitHub Actions 自动创建*
+            `;
+            
+            // 检查是否已有今天的告警 issue
+            const { data: issues } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              labels: ['auto-scrape-alert']
+            });
+            
+            // 避免重复创建（每天最多一个）
+            const todayStr = new Date().toLocaleDateString('zh-CN');
+            const existing = issues.find(i => i.title.includes(todayStr));
+            
+            if (!existing) {
+              await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title,
+                body,
+                labels: ['auto-scrape-alert', 'bug']
+              });
+            }
+
+      # ====== 7. 输出摘要 ======
+      - name: 📊 输出运行摘要
+        if: always()
+        run: |
+          echo ""
+          echo "========================================="
+          echo "📊 运行摘要"
+          echo "========================================="
+          echo "   触发方式: ${{ github.event_name }}"
+          echo "   数据源: ${{ github.event.inputs.source || 'all' }}"
+          echo "   获取活动: ${{ steps.scraper.outputs.event_count || 0 }} 条"
+          echo "   推送状态: 已集成在 auto_update.py 中"
+          echo "   运行时间: $(date)"
+          echo "========================================="

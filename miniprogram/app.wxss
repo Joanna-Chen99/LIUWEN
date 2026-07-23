@@ -1,0 +1,305 @@
+/* 全局样式 */
+page {
+  background-color: #FAFAFA;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", sans-serif;
+  font-size: 28rpx;
+  color: #1a1a1a;
+  line-height: 1.6;
+}
+
+/* 颜色变量 */
+text {
+  color: #1a1a1a;
+}
+
+.text-secondary {
+  color: #666666;
+  font-size: 24rpx;
+}
+
+.text-tertiary {
+  color: #999999;
+  font-size: 22rpx;
+}
+
+.text-accent {
+  color: #534AB7;
+}
+
+.text-weekend {
+  color: #D85A30;
+}
+
+/* 容器 */
+.container {
+  padding: 20rpx;
+  padding-bottom: 120rpx;
+}
+
+/* 卡片 */
+.card {
+  background: #FFFFFF;
+  border-radius: 16rpx;
+  padding: 28rpx;
+  margin-bottom: 20rpx;
+  box-shadow: 0 2rpx 12rpx rgba(0,0,0,0.06);
+}
+
+/* 标签 */
+.tag {
+  display: inline-block;
+  padding: 4rpx 16rpx;
+  border-radius: 20rpx;
+  font-size: 20rpx;
+  margin-right: 10rpx;
+  margin-bottom: 10rpx;
+}
+
+.tag-organizer {
+  background: #EEEDFE;
+  color: #534AB7;
+}
+
+.tag-category {
+  background: #FFF3E0;
+  color: #D85A30;
+}
+
+.tag-ended {
+  background: #F0F0F0;
+  color: #999999;
+}
+
+/* 按钮 */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16rpx 32rpx;
+  border-radius: 40rpx;
+  font-size: 26rpx;
+  font-weight: 500;
+}
+
+.btn-primary {
+  background: #534AB7;
+  color: #FFFFFF;
+}
+
+.btn-outline {
+  border: 2rpx solid #534AB7;
+  color: #534AB7;
+  background: transparent;
+}
+
+/* 筛选栏 */
+.filter-bar {
+  display: flex;
+  padding: 20rpx;
+  background: #FFFFFF;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  border-bottom: 1rpx solid rgba(0,0,0,0.06);
+}
+
+.filter-scroll {
+  display: flex;
+  white-space: nowrap;
+}
+
+.filter-item {
+  padding: 12rpx 24rpx;
+  border-radius: 30rpx;
+  font-size: 26rpx;
+  margin-right: 16rpx;
+  background: #F5F5F5;
+  color: #666666;
+  flex-shrink: 0;
+}
+
+.filter-item.active {
+  background: #534AB7;
+  color: #FFFFFF;
+}
+
+/* 日历条 */
+.calendar-bar {
+  display: flex;
+  padding: 20rpx;
+  background: #FFFFFF;
+  overflow-x: auto;
+  white-space: nowrap;
+  border-bottom: 1rpx solid rgba(0,0,0,0.06);
+}
+
+.calendar-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 80rpx;
+  padding: 16rpx 12rpx;
+  border-radius: 12rpx;
+  margin-right: 8rpx;
+}
+
+.calendar-day .weekday {
+  font-size: 20rpx;
+  color: #999999;
+  margin-bottom: 8rpx;
+}
+
+.calendar-day .day-num {
+  font-size: 32rpx;
+  font-weight: 600;
+  color: #333333;
+  width: 56rpx;
+  height: 56rpx;
+  line-height: 56rpx;
+  text-align: center;
+  border-radius: 50%;
+}
+
+.calendar-day.today .day-num {
+  background: #534AB7;
+  color: #FFFFFF;
+}
+
+.calendar-day.weekend .day-num {
+  color: #D85A30;
+}
+
+.calendar-day.weekend.today .day-num {
+  background: #D85A30;
+  color: #FFFFFF;
+}
+
+.calendar-day.has-event::after {
+  content: '';
+  display: block;
+  width: 8rpx;
+  height: 8rpx;
+  border-radius: 50%;
+  background: #534AB7;
+  margin-top: 6rpx;
+}
+
+.calendar-day.weekend.has-event::after {
+  background: #D85A30;
+}
+
+/* 活动卡片 */
+.event-card {
+  background: #FFFFFF;
+  border-radius: 16rpx;
+  padding: 28rpx;
+  margin-bottom: 20rpx;
+  box-shadow: 0 2rpx 12rpx rgba(0,0,0,0.06);
+  position: relative;
+}
+
+.event-card .event-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 16rpx;
+}
+
+.event-card .event-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  line-height: 1.4;
+  flex: 1;
+  padding-right: 60rpx;
+}
+
+.event-card .favorite-btn {
+  position: absolute;
+  top: 28rpx;
+  right: 28rpx;
+  width: 56rpx;
+  height: 56rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.event-card .event-time {
+  font-size: 24rpx;
+  color: #534AB7;
+  font-weight: 500;
+  margin-bottom: 10rpx;
+  display: flex;
+  align-items: center;
+}
+
+.event-card .event-location {
+  font-size: 24rpx;
+  color: #666666;
+  margin-bottom: 12rpx;
+  display: flex;
+  align-items: center;
+}
+
+.event-card .event-hosts {
+  font-size: 24rpx;
+  color: #888888;
+  margin-bottom: 16rpx;
+  line-height: 1.5;
+}
+
+.event-card .event-tags {
+  display: flex;
+  flex-wrap: wrap;
+  margin-bottom: 16rpx;
+}
+
+.event-card .event-desc {
+  font-size: 26rpx;
+  color: #555555;
+  line-height: 1.6;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.event-card .event-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 20rpx;
+  padding-top: 20rpx;
+  border-top: 1rpx solid rgba(0,0,0,0.05);
+}
+
+.event-card .event-fee {
+  font-size: 22rpx;
+  color: #52C41A;
+}
+
+.event-card .event-fee.paid {
+  color: #FA8C16;
+}
+
+/* 空状态 */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 100rpx 40rpx;
+  text-align: center;
+}
+
+.empty-state image {
+  width: 200rpx;
+  height: 200rpx;
+  margin-bottom: 30rpx;
+  opacity: 0.5;
+}
+
+.empty-state text {
+  font-size: 28rpx;
+  color: #999999;
+}

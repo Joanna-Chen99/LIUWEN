@@ -1,0 +1,128 @@
+/* pages/detail/detail.wxss */
+.detail-title {
+  font-size: 36rpx;
+  font-weight: 600;
+  line-height: 1.5;
+  color: #1a1a1a;
+}
+
+.info-row {
+  display: flex;
+  align-items: flex-start;
+}
+
+.info-label {
+  width: 100rpx;
+  font-size: 28rpx;
+  color: #999999;
+  flex-shrink: 0;
+}
+
+.info-value {
+  flex: 1;
+  font-size: 28rpx;
+  color: #333333;
+  line-height: 1.5;
+}
+
+.section-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #333333;
+  margin-bottom: 8rpx;
+}
+
+.host-item {
+  font-size: 28rpx;
+  color: #555555;
+  line-height: 2;
+  padding-left: 10rpx;
+}
+
+.desc-content {
+  font-size: 28rpx;
+  color: #555555;
+  line-height: 1.8;
+  text-align: justify;
+}
+
+/* ======== 自动存日历开关 ======== */
+.auto-calendar-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 24rpx;
+  padding: 24rpx 28rpx;
+  background: #fafafa;
+  border-radius: 16rpx;
+  border: 1rpx solid #eee;
+}
+
+.toggle-info {
+  display: flex;
+  flex-direction: column;
+}
+
+.toggle-title {
+  font-size: 28rpx;
+  color: #333;
+  font-weight: 500;
+}
+
+.toggle-desc {
+  font-size: 22rpx;
+  color: #999;
+  margin-top: 6rpx;
+}
+
+.switch-box {
+  width: 84rpx;
+  height: 44rpx;
+  border-radius: 22rpx;
+  padding: 4rpx;
+  position: relative;
+  transition: all 0.3s ease;
+  flex-shrink: 0;
+}
+
+.switch-box.off {
+  background: #e0e0e0;
+}
+
+.switch-box.on {
+  background: #6B4FBF;
+}
+
+.switch-dot {
+  width: 36rpx;
+  height: 36rpx;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2rpx 8rpx rgba(0,0,0,0.15);
+  transition: all 0.3s ease;
+  position: absolute;
+  top: 4rpx;
+}
+
+.switch-box.off .switch-dot {
+  left: 4rpx;
+}
+
+.switch-box.on .switch-dot {
+  left: calc(100% - 40rpx);
+}
+
+/* ======== 按钮变体 ======== */
+.btn-success {
+  background: linear-gradient(135deg, #52C41A 0%, #73D13D 100%);
+  color: #fff !important;
+  border: none !important;
+}
+
+.btn-register {
+  background: linear-gradient(135deg, #E8A838 0%, #F5C562 100%) !important;
+  color: #fff !important;
+  border: none !important;
+  font-weight: bold !important;
+  box-shadow: 0 8rpx 24rpx rgba(232, 168, 56, 0.4);
+}

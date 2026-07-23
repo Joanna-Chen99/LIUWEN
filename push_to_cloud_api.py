@@ -1,0 +1,338 @@
+#!/usr/bin/env python3
+"""
+微信云开发数据库 HTTP API 推送工具
+
+通过微信官方 API 直接操作小程序云数据库。
+适用于 GitHub Actions 自动化场景。
+
+参考文档:
+  https://developers.weixin.qq.com/miniprogram/dev/OpenApiDoc/cloudbase-cloudbaseAccess/cloudbaseAccess.databaseAdd.html
+
+使用方法:
+    # 设置环境变量后运行
+    export WECHAT_APPID="wx90b81ac1399f0efe"
+    export WECHAT_APPSECRET="你的AppSecret"
+    export ENV_ID="cloud1-d4gfqy3l3f4c767e6"
+    python push_to_cloud_api.py data/cloud_import_v2.json --clear
+"""
+
+import json
+import os
+import sys
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+import requests
+
+
+class WechatCloudDBClient:
+    """微信云开发数据库客户端"""
+
+    BASE_URL = "https://api.weixin.qq.com"
+    
+    def __init__(self, appid: str, app_secret: str, env_id: str):
+        self.appid = appid
+        self.app_secret = app_secret
+        self.env_id = env_id
+        self._access_token: Optional[str] = None
+
+    def get_access_token(self) -> str:
+        """获取 access_token（带缓存）"""
+        if self._access_token:
+            return self._access_token
+
+        url = f"{self.BASE_URL}/cgi-bin/token"
+        params = {
+            "grant_type": "client_credential",
+            "appid": self.appid,
+            "secret": self.app_secret,
+        }
+
+        print(f"🔑 获取 access_token...")
+        response = requests.get(url, params=params, timeout=30)
+        result = response.json()
+
+        if "access_token" not in result:
+            raise Exception(f"获取 access_token 失败: {result.get('errmsg', result)}")
+
+        self._access_token = result["access_token"]
+        expires_in = result.get("expires_in", 7200)
+        print(f"   ✅ 获取成功 (有效期 {expires_in} 秒)")
+        
+        return self._access_token
+
+    def _api_call(self, action: str, query: str) -> Dict:
+        """调用云开发数据库 API"""
+        token = self.get_access_token()
+        url = f"{self.BASE_URL}/tcb/{action}?access_token={token}"
+
+        data = {
+            "env": self.env_id,
+            "query": query,
+        }
+
+        response = requests.post(url, json=data, timeout=30)
+        result = response.json()
+
+        if result.get("errcode", 0) != 0:
+            raise Exception(f"API 错误 [{result.get('errcode')}]: {result.get('errmsg', '未知错误')}")
+
+        return result
+
+    def create_collection(self, collection_name: str) -> bool:
+        """创建集合（如果不存在）"""
+        print(f"📁 创建集合 '{collection_name}'...")
+        
+        try:
+            # 使用 databaseAddCollection 接口
+            url = f"{self.BASE_URL}/tcb/databaseaddcollection?access_token={self.get_access_token()}"
+            
+            data = {
+                "env": self.env_id,
+                "collection_name": collection_name,
+            }
+            
+            response = requests.post(url, json=data, timeout=30)
+            result = response.json()
+            
+            if result.get("errcode", 0) == 0 or "already exist" in str(result.get("errmsg", "")).lower():
+                print(f"   ✅ 集合就绪")
+                return True
+            else:
+                print(f"   ⚠️ {result}")
+                return False
+                
+        except Exception as e:
+            print(f"   ⚠️ 创建失败: {e}")
+            return False
+
+    def delete_all(self, collection_name: str) -> int:
+        """删除集合中的所有记录"""
+        print(f"\n🗑️  清空集合 '{collection_name}'...")
+
+        # 先查询总数
+        count_query = 'db.collection("' + collection_name + '").count()'
+        try:
+            count_result = self._api_call("databasecount", count_query)
+        except Exception as e:
+            if "not exist" in str(e).lower() or "ResourceNotFound" in str(e):
+                print(f"   集合不存在，无需清空")
+                return 0
+            raise e
+
+        total = count_result.get("count", 0)
+
+        if total == 0:
+            print(f"   集合为空")
+            return 0
+
+        print(f"   共 {total} 条记录待删除")
+
+        # 分批删除（每次最多删除 20 条）
+        deleted = 0
+        batch_size = 20
+
+        while deleted < total:
+            delete_query = (
+                'db.collection("' + collection_name + '")'
+                ".limit(" + str(batch_size) + ")"
+                ".remove()"
+            )
+
+            try:
+                del_result = self._api_call("databasedelete", delete_query)
+                deleted_count = del_result.get("deleted", 0)
+                deleted += deleted_count
+                
+                if deleted % 100 == 0 or deleted >= total:
+                    print(f"   已删除: {deleted}/{total}")
+                
+                if deleted_count == 0 and deleted < total:
+                    print(f"   ⚠️ 删除停滞于 {deleted}/{total}，可能存在权限问题")
+                    break
+                    
+            except Exception as e:
+                print(f"   ⚠️ 删除出错: {e}")
+                break
+
+        print(f"✅ 清空完成，共删除 {deleted} 条记录")
+        return deleted
+
+    def add_many(self, collection_name: str, records: List[Dict]) -> int:
+        """批量添加记录"""
+        print(f"\n📥 写入 {len(records)} 条记录到 '{collection_name}'...")
+        
+        success_count = 0
+        errors = []
+
+        for i, record in enumerate(records, 1):
+            try:
+                # 构建添加语句
+                data_json = json.dumps(record, ensure_ascii=False)
+                
+                # 处理 _id 字段：如果有自定义 id，用 set；否则用 add
+                if "_id" in record:
+                    add_query = (
+                        'db.collection("' + collection_name + '")'
+                        '.doc("' + str(record['_id']) + '")'
+                        ".set({data: " + data_json + "})"
+                    )
+                else:
+                    add_query = (
+                        'db.collection("' + collection_name + '")'
+                        ".add({data: " + data_json + "})"
+                    )
+
+                result = self._api_call("databaseadd", add_query)
+                success_count += 1
+
+                # 每5条或最后一批打印进度
+                if i % 5 == 0 or i == len(records):
+                    print(f"   进度: {i}/{len(records)} ✅")
+
+            except Exception as e:
+                errors.append((i, str(e), record.get("title", "未知")[:30]))
+                if len(errors) <= 3:
+                    print(f"   ❌ 第{i}条失败: {e}")
+
+        print(f"\n{'='*50}")
+        print(f"写入结果: 成功 {success_count}/{len(records)} 条")
+        
+        if errors:
+            print(f"\n⚠️ 失败详情 ({len(errors)} 条):")
+            for idx, err, title in errors[:10]:
+                print(f"   • [{idx}] {title}: {err}")
+            if len(errors) > 10:
+                print(f"   ... 还有 {len(errors)-10} 条错误")
+
+        return success_count
+
+    def get_count(self, collection_name: str) -> int:
+        """获取集合记录数"""
+        try:
+            query = 'db.collection("' + collection_name + '").count()'
+            result = self._api_call("databasecount", query)
+            return result.get("count", 0)
+        except Exception as e:
+            print(f"查询数量失败: {e}")
+            return -1
+
+
+def load_events_jsonl(file_path: str) -> List[Dict]:
+    """加载 JSON Lines 格式的活动文件"""
+    path = Path(file_path)
+    if not path.exists():
+        print(f"❌ 文件不存在: {path}")
+        sys.exit(1)
+
+    events = []
+    with open(path, "r", encoding="utf-8") as f:
+        for line_num, line in enumerate(f, 1):
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                event = json.loads(line)
+                events.append(event)
+            except json.JSONDecodeError as e:
+                print(f"⚠️ 第{line_num}行解析失败: {e}")
+
+    print(f"📄 已加载 {len(events)} 条活动 (来自 {path.name})")
+    return events
+
+
+def main():
+    """主函数"""
+    import argparse
+
+    parser = argparse.ArgumentParser(description="推送活动数据到微信云开发数据库")
+    parser.add_argument("--file", "-f", default="data/cloud_import_v2.json", help="活动数据文件路径")
+    parser.add_argument("--collection", "-c", default="events", help="目标集合名称")
+    parser.add_argument("--clear", action="store_true", help="先清空目标集合再写入")
+    parser.add_argument("--dry-run", action="store_true", help="试运行模式")
+    args = parser.parse_args()
+
+    # 从环境变量读取配置
+    appid = os.environ.get("WECHAT_APPID", "wx90b81ac1399f0efe")
+    app_secret = os.environ.get("WECHAT_APPSECRET", "")
+    env_id = os.environ.get("ENV_ID", "cloud1-d4gfqy3l3f4c767e6")
+
+    if not app_secret:
+        print("=" * 60)
+        print("❌ 缺少 WECHAT_APPSECRET 环境变量!")
+        print("=" * 60)
+        print()
+        print("你需要获取小程序的 AppSecret:")
+        print()
+        print("  1. 登录 mp.weixin.qq.com")
+        print("  2. 左侧菜单 → 开发 → 开发管理 → 开发设置")
+        print("  3. 找到「AppSecret」→ 点击「重置」或「生成」")
+        print("  4. 复制 AppSecret 到环境变量:")
+        print()
+        print("     export WECHAT_APPSECRET=\"你的AppSecret\"")
+        print()
+        sys.exit(1)
+
+    print("=" * 60)
+    print("🚀 微信云开发数据库推送工具 (v2)")
+    print("=" * 60)
+    print(f"   小程序 AppID: {appid}")
+    print(f"   环境 ID: {env_id}")
+    print(f"   目标集合: {args.collection}")
+    print(f"   数据文件: {args.file}")
+    print(f"   试运行: {'是' if args.dry_run else '否'}")
+    print("=" * 60)
+
+    # 加载数据
+    events = load_events_jsonl(args.file)
+
+    if not events:
+        print("\n❌ 没有可用的活动数据")
+        sys.exit(1)
+
+    # 数据验证
+    print("\n📊 数据验证...")
+    required_fields = ["id", "title", "time"]
+    valid_events = []
+    
+    for event in events:
+        missing = [f for f in required_fields if f not in event or not event[f]]
+        if missing:
+            print(f"   ⚠️ 字段缺失 [{', '.join(missing)}]: {event.get('title', '未知')[:30]}")
+        else:
+            valid_events.append(event)
+
+    print(f"   有效: {len(valid_events)}, 无效: {len(events) - len(valid_events)}")
+
+    if args.dry_run:
+        print("\n" + "=" * 60)
+        print("🔍 试运行模式 — 不会实际修改数据库")
+        print("=" * 60)
+        print(f"\n将执行的操作:")
+        if args.clear:
+            print(f"   1. 清空集合 '{args.collection}'")
+        print(f"   2. 写入 {len(valid_events)} 条活动记录")
+        print("\n✅ 试运行完成，数据格式正确！")
+        return
+
+    # 实际推送
+    client = WechatCloudDBClient(appid, app_secret, env_id)
+
+    # 确保集合存在（自动创建）
+    client.create_collection(args.collection)
+
+    # 可选清空
+    if args.clear:
+        client.delete_all(args.collection)
+
+    # 写入数据
+    client.add_many(args.collection, valid_events)
+
+    # 验证
+    print()
+    final_count = client.get_count(args.collection)
+    print(f"\n🎉 推送完成！集合 '{args.collection}' 当前共有 {final_count} 条记录")
+
+
+if __name__ == "__main__":
+    main()

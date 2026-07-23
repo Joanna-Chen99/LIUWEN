@@ -1,0 +1,884 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>北京文艺活动 | 周末讲座·读书会</title>
+    <style>
+        :root {
+            --color-bg: #FAFAFA;
+            --color-card: #FFFFFF;
+            --color-text-primary: #1a1a1a;
+            --color-text-secondary: #666666;
+            --color-text-tertiary: #999999;
+            --color-border: rgba(0,0,0,0.08);
+            --color-accent: #534AB7;
+            --color-accent-light: #EEEDFE;
+            --color-weekend: #D85A30;
+            --color-weekend-bg: #FAECE7;
+            --radius-sm: 8px;
+            --radius-md: 12px;
+            --radius-lg: 16px;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", sans-serif;
+            background: var(--color-bg);
+            color: var(--color-text-primary);
+            font-size: 14px;
+            line-height: 1.6;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* Header */
+        .header {
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            background: var(--color-card);
+            border-bottom: 0.5px solid var(--color-border);
+            padding: 16px 20px;
+        }
+        .header-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+        .header h1 {
+            font-size: 18px;
+            font-weight: 600;
+            letter-spacing: -0.3px;
+        }
+        .header-meta {
+            font-size: 12px;
+            color: var(--color-text-tertiary);
+        }
+        .filter-bar {
+            display: flex;
+            gap: 8px;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            padding-bottom: 4px;
+        }
+        .filter-chip {
+            flex-shrink: 0;
+            padding: 6px 14px;
+            border-radius: 20px;
+            border: 0.5px solid var(--color-border);
+            background: transparent;
+            font-size: 13px;
+            color: var(--color-text-secondary);
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .filter-chip.active {
+            background: var(--color-accent);
+            color: white;
+            border-color: var(--color-accent);
+        }
+
+        /* Calendar Strip */
+        .calendar-strip {
+            background: var(--color-card);
+            padding: 16px 20px;
+            margin-bottom: 8px;
+        }
+        .calendar-days {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 4px;
+        }
+        .calendar-day {
+            text-align: center;
+            padding: 8px 4px;
+            border-radius: var(--radius-sm);
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .calendar-day .weekday {
+            font-size: 11px;
+            color: var(--color-text-tertiary);
+            margin-bottom: 4px;
+        }
+        .calendar-day .date {
+            font-size: 15px;
+            font-weight: 500;
+            color: var(--color-text-primary);
+        }
+        .calendar-day.weekend {
+            background: var(--color-weekend-bg);
+        }
+        .calendar-day.weekend .date {
+            color: var(--color-weekend);
+        }
+        .calendar-day.today {
+            border: 1.5px solid var(--color-accent);
+        }
+        .calendar-day.selected {
+            background: var(--color-accent);
+        }
+        .calendar-day.selected .date,
+        .calendar-day.selected .weekday {
+            color: white;
+        }
+        .calendar-day.has-events::after {
+            content: '';
+            display: block;
+            width: 4px;
+            height: 4px;
+            border-radius: 50%;
+            background: var(--color-accent);
+            margin: 4px auto 0;
+        }
+        .calendar-day.selected.has-events::after,
+        .calendar-day.weekend.has-events::after {
+            background: white;
+        }
+
+        /* Event List */
+        .event-list {
+            padding: 0 16px 100px;
+        }
+        .event-card {
+            background: var(--color-card);
+            border-radius: var(--radius-md);
+            padding: 16px;
+            margin-bottom: 12px;
+            border: 0.5px solid var(--color-border);
+            cursor: pointer;
+            transition: transform 0.15s, box-shadow 0.15s;
+        }
+        .event-card:active {
+            transform: scale(0.98);
+        }
+        .event-time-badge {
+            display: inline-block;
+            padding: 3px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: 500;
+            margin-right: 8px;
+            background: var(--color-accent-light);
+            color: var(--color-accent);
+        }
+        .event-time-badge.weekend {
+            background: var(--color-weekend-bg);
+            color: var(--color-weekend);
+        }
+        .event-title {
+            font-size: 15px;
+            font-weight: 600;
+            margin: 10px 0 8px;
+            line-height: 1.4;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+        .event-location {
+            font-size: 13px;
+            color: var(--color-text-secondary);
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .event-hosts {
+            font-size: 12px;
+            color: var(--color-text-tertiary);
+            margin-top: 6px;
+        }
+        .event-tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-top: 10px;
+        }
+        .tag {
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            background: var(--color-bg);
+            color: var(--color-text-secondary);
+        }
+        .organizer-tag {
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: 500;
+        }
+        .organizer-tag[data-org="单向空间"] { background: #E8F5E9; color: #2E7D32; }
+        .organizer-tag[data-org="理想国"] { background: #E3F2FD; color: #1565C0; }
+        .organizer-tag[data-org="PAGEONE"] { background: #FFF3E0; color: #E65100; }
+        .organizer-tag[data-org="方所"] { background: #F3E5F5; color: #7B1FA2; }
+        .organizer-tag[data-org="SKP RENDEZ-VOUS"] { background: #FFEBEE; color: #C62828; }
+        .organizer-tag[data-org="其他"] { background: var(--color-bg); color: var(--color-text-secondary); }
+
+        /* Favorite Button */
+        .fav-btn {
+            float: right;
+            width: 32px;
+            height: 32px;
+            border: none;
+            background: transparent;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            transition: background 0.2s;
+        }
+        .fav-btn:hover { background: var(--color-bg); }
+        .fav-btn svg { width: 18px; height: 18px; }
+        .fav-btn.active svg { fill: var(--color-weekend); stroke: var(--color-weekend); }
+        .fav-btn svg { fill: none; stroke: var(--color-text-tertiary); stroke-width: 2; }
+
+        /* Bottom Nav */
+        .bottom-nav {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: var(--color-card);
+            border-top: 0.5px solid var(--color-border);
+            display: flex;
+            justify-content: space-around;
+            padding: 8px 0 max(8px, env(safe-area-inset-bottom));
+            z-index: 100;
+        }
+        .nav-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 2px;
+            padding: 6px 16px;
+            color: var(--color-text-tertiary);
+            text-decoration: none;
+            font-size: 11px;
+            transition: color 0.2s;
+        }
+        .nav-item.active { color: var(--color-accent); }
+        .nav-item svg { width: 22px; height: 22px; }
+
+        /* Detail Modal */
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.4);
+            z-index: 200;
+            align-items: flex-end;
+            justify-content: center;
+        }
+        .modal-overlay.show { display: flex; }
+        .modal-content {
+            background: var(--color-card);
+            border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+            width: 100%;
+            max-height: 85vh;
+            overflow-y: auto;
+            padding: 24px 20px 40px;
+            animation: slideUp 0.25s ease-out;
+        }
+        @keyframes slideUp {
+            from { transform: translateY(100%); }
+            to { transform: translateY(0); }
+        }
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 16px;
+        }
+        .modal-close {
+            width: 32px;
+            height: 32px;
+            border: none;
+            background: var(--color-bg);
+            border-radius: 50%;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .detail-section {
+            margin-bottom: 20px;
+        }
+        .detail-label {
+            font-size: 12px;
+            color: var(--color-text-tertiary);
+            margin-bottom: 6px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .detail-value {
+            font-size: 14px;
+            color: var(--color-text-primary);
+        }
+        .action-buttons {
+            display: flex;
+            gap: 12px;
+            margin-top: 24px;
+        }
+        .btn {
+            flex: 1;
+            padding: 14px;
+            border: none;
+            border-radius: var(--radius-sm);
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+        .btn-primary {
+            background: var(--color-accent);
+            color: white;
+        }
+        .btn-secondary {
+            background: var(--color-bg);
+            color: var(--color-text-primary);
+        }
+        .btn:active { opacity: 0.8; }
+
+        /* Filter Panel */
+        .filter-panel {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 150;
+            background: var(--color-bg);
+        }
+        .filter-panel.show { display: block; animation: fadeIn 0.2s; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .filter-panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 16px 20px;
+            background: var(--color-card);
+            border-bottom: 0.5px solid var(--color-border);
+        }
+        .filter-panel-body {
+            padding: 20px;
+        }
+        .filter-group { margin-bottom: 24px; }
+        .filter-group-title {
+            font-size: 13px;
+            font-weight: 600;
+            margin-bottom: 12px;
+            color: var(--color-text-secondary);
+        }
+        .filter-options {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .filter-option {
+            padding: 8px 16px;
+            border-radius: 20px;
+            border: 0.5px solid var(--color-border);
+            background: transparent;
+            font-size: 13px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .filter-option.selected {
+            background: var(--color-accent-light);
+            color: var(--color-accent);
+            border-color: var(--color-accent);
+        }
+
+        /* Empty State */
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: var(--color-text-tertiary);
+        }
+        .empty-state svg {
+            width: 64px;
+            height: 64px;
+            margin-bottom: 16px;
+            opacity: 0.3;
+        }
+
+        /* Toast */
+        .toast {
+            position: fixed;
+            top: 80px;
+            left: 50%;
+            transform: translateX(-50%) translateY(-20px);
+            background: var(--color-text-primary);
+            color: white;
+            padding: 10px 20px;
+            border-radius: 20px;
+            font-size: 13px;
+            opacity: 0;
+            transition: all 0.3s;
+            z-index: 300;
+            pointer-events: none;
+        }
+        .toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+    </style>
+</head>
+<body>
+    <!-- Header -->
+    <div class="header">
+        <div class="header-top">
+            <h1>北京文艺活动</h1>
+            <span class="header-meta" id="updateTime"></span>
+        </div>
+        <div class="filter-bar" id="quickFilters"></div>
+    </div>
+
+    <!-- Calendar Strip -->
+    <div class="calendar-strip">
+        <div class="calendar-days" id="calendarDays"></div>
+    </div>
+
+    <!-- Event List -->
+    <div class="event-list" id="eventList"></div>
+
+    <!-- Empty State -->
+    <div class="empty-state" id="emptyState" style="display:none;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <rect x="3" y="4" width="18" height="18" rx="2"/>
+            <line x1="16" y1="2" x2="16" y2="6"/>
+            <line x1="8" y1="2" x2="8" y2="6"/>
+            <line x1="3" y1="10" x2="21" y2="10"/>
+        </svg>
+        <p>暂无符合条件的活动</p>
+        <p style="font-size:12px;margin-top:8px;">试试调整筛选条件</p>
+    </div>
+
+    <!-- Bottom Navigation -->
+    <nav class="bottom-nav">
+        <a href="#" class="nav-item active" data-view="home">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>
+                <polyline points="9,22 9,12 15,12 15,22"/>
+            </svg>
+            <span>本周</span>
+        </a>
+        <a href="#" class="nav-item" data-view="favorites">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z"/>
+            </svg>
+            <span>收藏</span>
+        </a>
+        <a href="#" class="nav-item" id="filterBtn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polygon points="22,3 2,3 10,12.46 10,19 14,21 14,12.46"/>
+            </svg>
+            <span>筛选</span>
+        </a>
+    </nav>
+
+    <!-- Filter Panel -->
+    <div class="filter-panel" id="filterPanel">
+        <div class="filter-panel-header">
+            <span style="font-weight:600;font-size:16px;">筛选条件</span>
+            <button onclick="toggleFilterPanel()" style="border:none;background:none;font-size:20px;cursor:pointer;">✕</button>
+        </div>
+        <div class="filter-panel-body">
+            <div class="filter-group">
+                <div class="filter-group-title">机构</div>
+                <div class="filter-options" id="orgFilters"></div>
+            </div>
+            <div class="filter-group">
+                <div class="filter-group-title">类别</div>
+                <div class="filter-options" id="categoryFilters"></div>
+            </div>
+            <button class="btn btn-primary" style="width:100%;margin-top:16px;" onclick="toggleFilterPanel()">确定</button>
+        </div>
+    </div>
+
+    <!-- Detail Modal -->
+    <div class="modal-overlay" id="detailModal">
+        <div class="modal-content" id="modalContent"></div>
+    </div>
+
+    <!-- Toast -->
+    <div class="toast" id="toast"></div>
+
+    <script>
+        // Data & State
+        let eventsData = null;
+        let favorites = JSON.parse(localStorage.getItem('favorites') || '[]');
+        let currentView = 'home';
+        let selectedDate = null;
+        let filters = {
+            organizer: [],
+            category: [],
+            quickFilter: 'all' // all, weekend, today
+        };
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', init);
+
+        async function init() {
+            await loadEvents();
+            renderCalendar();
+            renderQuickFilters();
+            renderOrgFilters();
+            renderCategoryFilters();
+            renderEvents();
+            setupNavigation();
+        }
+
+        async function loadEvents() {
+            try {
+                const resp = await fetch('./data/events.json');
+                eventsData = await resp.json();
+                document.getElementById('updateTime').textContent =
+                    `更新于 ${new Date(eventsData.updated_at).toLocaleDateString('zh-CN', {month:'long', day:'numeric'})}`;
+            } catch (e) {
+                console.error('Failed to load events:', e);
+                document.getElementById('updateTime').textContent = '数据加载失败';
+            }
+        }
+
+        // Calendar Rendering
+        function renderCalendar() {
+            const container = document.getElementById('calendarDays');
+            const now = new Date();
+            const weekdays = ['一','二','三','四','五','六','日'];
+            let html = '';
+
+            for (let i = 0; i < 7; i++) {
+                const date = new Date(now);
+                date.setDate(now.getDate() + i);
+                const dateStr = date.toISOString().split('T')[0];
+                const isWeekend = date.getDay() === 0 || date.getDay() === 6;
+                const isToday = i === 0;
+                const hasEvents = eventsData && eventsData.events.some(e =>
+                    e.time.startsWith(dateStr)
+                );
+
+                html += `
+                    <div class="calendar-day ${isWeekend ? 'weekend' : ''} ${isToday ? 'today' : ''} ${hasEvents ? 'has-events' : ''}"
+                         data-date="${dateStr}" onclick="selectDate('${dateStr}')">
+                        <div class="weekday">${weekdays[date.getDay() === 0 ? 6 : date.getDay()-1]}</div>
+                        <div class="date">${date.getDate()}</div>
+                    </div>`;
+            }
+            container.innerHTML = html;
+        }
+
+        function selectDate(dateStr) {
+            selectedDate = selectedDate === dateStr ? null : dateStr;
+            document.querySelectorAll('.calendar-day').forEach(el => {
+                el.classList.toggle('selected', el.dataset.date === selectedDate);
+            });
+            renderEvents();
+        }
+
+        // Filter Rendering
+        function renderQuickFilters() {
+            const container = document.getElementById('quickFilters');
+            const items = [
+                { key: 'all', label: '全部' },
+                { key: 'weekend', label: '周末' },
+                { key: 'today', label: '今天' },
+            ];
+            container.innerHTML = items.map(item => `
+                <button class="filter-chip ${filters.quickFilter === item.key ? 'active' : ''}"
+                        onclick="setQuickFilter('${item.key}')">${item.label}</button>
+            `).join('');
+        }
+
+        function renderOrgFilters() {
+            const orgs = ['全部','单向空间','理想国','PAGEONE','方所','SKP RENDEZ-VOUS',
+                          '三联韬奋书店','中信书店','Jetlag Books','首都图书馆'];
+            const container = document.getElementById('orgFilters');
+            container.innerHTML = orgs.map(org => `
+                <button class="filter-option ${filters.organizer.includes(org) || (org==='全部'&&filters.organizer.length===0) ? 'selected' : ''}"
+                        onclick="toggleFilter('organizer','${org}')">${org}</button>
+            `).join('');
+        }
+
+        function renderCategoryFilters() {
+            const cats = ['全部','讲座','读书会','新书发布','展览','研讨'];
+            const container = document.getElementById('categoryFilters');
+            container.innerHTML = cats.map(cat => `
+                <button class="filter-option ${filters.category.includes(cat) || (cat==='全部'&&filters.category.length===0) ? 'selected' : ''}"
+                        onclick="toggleFilter('category','${cat}')">${cat}</button>
+            `).join('');
+        }
+
+        // Filter Actions
+        function setQuickFilter(key) {
+            filters.quickFilter = key;
+            selectedDate = null;
+            renderQuickFilters();
+            renderCalendar();
+            renderEvents();
+        }
+
+        function toggleFilter(type, value) {
+            if (value === '全部') {
+                filters[type] = [];
+            } else {
+                const idx = filters[type].indexOf(value);
+                if (idx > -1) filters[type].splice(idx, 1);
+                else filters[type].push(value);
+            }
+            if (type === 'organizer') renderOrgFilters();
+            if (type === 'category') renderCategoryFilters();
+            renderEvents();
+        }
+
+        function toggleFilterPanel() {
+            document.getElementById('filterPanel').classList.toggle('show');
+        }
+
+        document.getElementById('filterBtn').addEventListener('click', toggleFilterPanel);
+
+        // Event Rendering
+        function getFilteredEvents() {
+            if (!eventsData) return [];
+
+            return eventsData.events.filter(event => {
+                const eventDate = new Date(event.time);
+                const eventDateStr = event.time.split('T')[0];
+                const now = new Date();
+                const dayOfWeek = eventDate.getDay();
+
+                // Quick filter
+                if (filters.quickFilter === 'today') {
+                    if (eventDateStr !== now.toISOString().split('T')[0]) return false;
+                } else if (filters.quickFilter === 'weekend') {
+                    if (dayOfWeek !== 0 && dayOfWeek !== 6) return false;
+                }
+
+                // Selected date
+                if (selectedDate && eventDateStr !== selectedDate) return false;
+
+                // Organizer filter
+                if (filters.organizer.length > 0 &&
+                    !filters.organizer.includes(event.organizer)) return false;
+
+                // Category filter
+                if (filters.category.length > 0 &&
+                    !event.category.some(c => filters.category.includes(c))) return false;
+
+                return true;
+            });
+        }
+
+        function renderEvents() {
+            const container = document.getElementById('eventList');
+            const emptyState = document.getElementById('emptyState');
+            const filtered = getFilteredEvents();
+
+            if (filtered.length === 0) {
+                container.innerHTML = '';
+                emptyState.style.display = 'block';
+                return;
+            }
+
+            emptyState.style.display = 'none';
+            container.innerHTML = filtered.map(event => renderEventCard(event)).join('');
+        }
+
+        function renderEventCard(event) {
+            const eventDate = new Date(event.time);
+            const dateStr = eventDate.toLocaleDateString('zh-CN', {month:'numeric', day:'numeric'});
+            const timeStr = eventDate.toLocaleTimeString('zh-CN', {hour:'2-digit', minute:'2-digit'});
+            const endStr = new Date(event.end_time).toLocaleTimeString('zh-CN', {hour:'2-digit', minute:'2-digit'});
+            const isWeekend = eventDate.getDay() === 0 || eventDate.getDay() === 6;
+            const isFav = favorites.includes(event.id);
+
+            return `
+                <div class="event-card" onclick="showDetail('${event.id}')">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                        <span class="event-time-badge ${isWeekend ? 'weekend' : ''}">
+                            ${dateStr} ${timeStr}-${endStr}
+                        </span>
+                        <button class="fav-btn ${isFav ? 'active' : ''}"
+                                onclick="event.stopPropagation();toggleFavorite('${event.id}')">
+                            <svg viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z"/></svg>
+                        </button>
+                    </div>
+                    <div class="event-title">${event.title}</div>
+                    <div class="event-location">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/>
+                            <circle cx="12" cy="10" r="3"/>
+                        </svg>
+                        ${event.location.name}
+                    </div>
+                    ${event.hosts.length > 0 ? `
+                        <div class="event-hosts">${event.hosts.join(' · ')}</div>
+                    ` : ''}
+                    <div style="display:flex;align-items:center;gap:6px;margin-top:8px;">
+                        <span class="organizer-tag" data-org="${event.organizer}">${event.organizer}</span>
+                        <div class="event-tags">
+                            ${event.category.slice(0,2).map(c => `<span class="tag">${c}</span>`).join('')}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // Favorites
+        function toggleFavorite(id) {
+            const idx = favorites.indexOf(id);
+            if (idx > -1) favorites.splice(idx, 1);
+            else favorites.push(id);
+            localStorage.setItem('favorites', JSON.stringify(favorites));
+            showToast(favorites.includes(id) ? '已添加到收藏' : '已取消收藏');
+            renderEvents();
+            if (currentView === 'favorites') renderFavorites();
+        }
+
+        function renderFavorites() {
+            const container = document.getElementById('eventList');
+            const emptyState = document.getElementById('emptyState');
+            const favEvents = eventsData ? eventsData.events.filter(e => favorites.includes(e.id)) : [];
+
+            if (favEvents.length === 0) {
+                container.innerHTML = '';
+                emptyState.querySelector('p').textContent = '还没有收藏任何活动';
+                emptyState.style.display = 'block';
+                return;
+            }
+
+            emptyState.style.display = 'none';
+            container.innerHTML = favEvents.map(event => renderEventCard(event)).join('');
+        }
+
+        // Detail Modal
+        function showDetail(id) {
+            const event = eventsData.events.find(e => e.id === id);
+            if (!event) return;
+
+            const eventDate = new Date(event.time);
+            const dateStr = eventDate.toLocaleDateString('zh-CN', {
+                year:'numeric', month:'long', day:'numeric', weekday:'long'
+            });
+            const timeStr = eventDate.toLocaleTimeString('zh-CN', {hour:'2-digit', minute:'2-digit'});
+            const endStr = new Date(event.end_time).toLocaleTimeString('zh-CN', {hour:'2-digit', minute:'2-digit'});
+            const isFav = favorites.includes(event.id);
+
+            document.getElementById('modalContent').innerHTML = `
+                <div class="modal-header">
+                    <div style="flex:1;">
+                        <span class="organizer-tag" data-org="${event.organizer}">${event.organizer}</span>
+                        <h2 style="font-size:18px;font-weight:600;margin-top:8px;line-height:1.4;">${event.title}</h2>
+                    </div>
+                    <button class="fav-btn ${isFav ? 'active' : ''}" onclick="toggleFavorite('${event.id}');showDetail('${event.id}')">
+                        <svg viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z"/></svg>
+                    </button>
+                </div>
+
+                <div class="detail-section">
+                    <div class="detail-label">时间</div>
+                    <div class="detail-value">${dateStr} ${timeStr}-${endStr}</div>
+                </div>
+
+                <div class="detail-section">
+                    <div class="detail-label">地点</div>
+                    <div class="detail-value">${event.location.name}<br><small style="color:var(--color-text-secondary);">${event.location.address}</small></div>
+                </div>
+
+                ${event.hosts.length > 0 ? `
+                    <div class="detail-section">
+                        <div class="detail-label">嘉宾</div>
+                        <div class="detail-value">${event.hosts.join('<br>')}</div>
+                    </div>
+                ` : ''}
+
+                ${event.description ? `
+                    <div class="detail-section">
+                        <div class="detail-label">简介</div>
+                        <div class="detail-value" style="line-height:1.7;">${event.description}</div>
+                    </div>
+                ` : ''}
+
+                <div class="detail-section">
+                    <div class="detail-label">费用</div>
+                    <div class="detail-value">${event.fee}</div>
+                </div>
+
+                <div class="action-buttons">
+                    ${event.registration_url ? `
+                        <a href="${event.registration_url}" target="_blank" class="btn btn-primary">立即报名</a>
+                    ` : `<button class="btn btn-primary" onclick="showToast('报名链接暂未提供')">立即报名</button>`}
+                    <button class="btn btn-secondary" onclick="addToCalendar('${event.id}')">添加到日历</button>
+                </div>
+            `;
+
+            document.getElementById('detailModal').classList.add('show');
+        }
+
+        document.getElementById('detailModal').addEventListener('click', function(e) {
+            if (e.target === this) this.classList.remove('show');
+        });
+
+        // Add to Calendar (.ics download)
+        function addToCalendar(id) {
+            const event = eventsData.events.find(e => e.id === id);
+            if (!event) return;
+
+            const startDate = event.time.replace(/[-:]/g, '').slice(0,15);
+            const endDate = event.end_time.replace(/[-:]/g, '').slice(0,15);
+
+            const icsContent = `BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+DTSTART:${startDate}
+DTEND:${endDate}
+SUMMARY:${event.title}
+LOCATION:${event.location.address}
+DESCRIPTION:${event.description || event.title}
+END:VEVENT
+END:VCALENDAR`;
+
+            const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${event.title}.ics`;
+            a.click();
+            URL.revokeObjectURL(url);
+
+            showToast('已添加到日历');
+        }
+
+        // Navigation
+        function setupNavigation() {
+            document.querySelectorAll('.nav-item[data-view]').forEach(item => {
+                item.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    document.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active'));
+                    this.classList.add('active');
+                    currentView = this.dataset.view;
+
+                    if (currentView === 'favorites') {
+                        renderFavorites();
+                    } else {
+                        selectedDate = null;
+                        filters.quickFilter = 'all';
+                        renderQuickFilters();
+                        renderCalendar();
+                        renderEvents();
+                    }
+                });
+            });
+        }
+
+        // Toast notification
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 2000);
+        }
+    </script>
+</body>
+</html>

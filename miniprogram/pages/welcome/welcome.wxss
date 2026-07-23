@@ -1,0 +1,132 @@
+.welcome-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 100vh;
+  background: linear-gradient(180deg, #6B4FBF 0%, #9B6DFF 50%, #f8f7fc 100%);
+  padding: 120rpx 48rpx 60rpx;
+}
+
+.logo-section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 80rpx;
+}
+
+.logo-icon {
+  font-size: 120rpx;
+  margin-bottom: 32rpx;
+}
+
+.app-name {
+  font-size: 52rpx;
+  font-weight: bold;
+  color: #fff;
+  margin-bottom: 16rpx;
+  letter-spacing: 4rpx;
+}
+
+.app-slogan {
+  font-size: 28rpx;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.feature-list {
+  width: 100%;
+  background: #fff;
+  border-radius: 24rpx;
+  padding: 40rpx 32rpx;
+  margin-bottom: 60rpx;
+  box-shadow: 0 8rpx 32rpx rgba(107, 79, 191, 0.15);
+}
+
+.feature-item {
+  display: flex;
+  align-items: center;
+  padding: 20rpx 0;
+  border-bottom: 1rpx solid #f5f5f5;
+}
+
+.feature-item:last-child {
+  border-bottom: none;
+}
+
+.feature-icon {
+  font-size: 40rpx;
+  margin-right: 24rpx;
+}
+
+.feature-text {
+  font-size: 28rpx;
+  color: #444;
+}
+
+.agreement-check {
+  display: flex;
+  align-items: flex-start;
+  margin-bottom: 40rpx;
+  padding: 0 12rpx;
+}
+
+/* 自定义复选框 */
+.custom-checkbox {
+  width: 40rpx;
+  height: 40rpx;
+  border: 3rpx solid #ccc;
+  border-radius: 8rpx;
+  margin-right: 16rpx;
+  margin-top: 4rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: #fff;
+  transition: all 0.2s ease;
+}
+
+.custom-checkbox.checked {
+  background: #6B4FBF;
+  border-color: #6B4FBF;
+}
+
+.check-mark {
+  color: #fff;
+  font-size: 28rpx;
+  font-weight: bold;
+  line-height: 1;
+}
+
+.check-text {
+  font-size: 24rpx;
+  color: #888;
+  line-height: 1.6;
+}
+
+.link {
+  color: #6B4FBF;
+  font-weight: 500;
+}
+
+.start-btn {
+  width: 100%;
+  height: 96rpx;
+  line-height: 96rpx;
+  background: #ccc;
+  color: #fff;
+  font-size: 34rpx;
+  font-weight: bold;
+  border-radius: 48rpx;
+  border: none;
+}
+
+.start-btn.active {
+  background: linear-gradient(135deg, #6B4FBF 0%, #9B6DFF 100%);
+  box-shadow: 0 8rpx 24rpx rgba(107, 79, 191, 0.35);
+}
+
+.version-text {
+  margin-top: 40rpx;
+  font-size: 22rpx;
+  color: rgba(255, 255, 255, 0.5);
+}

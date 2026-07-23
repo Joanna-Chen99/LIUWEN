@@ -1,0 +1,56 @@
+# 北京文艺活动数据自动更新
+# 每周四、日上午 10:00 自动运行（覆盖周末活动发布高峰期）
+# 手动触发：GitHub Actions 页面点击 "Run workflow"
+
+name: Update Events Data
+
+on:
+  schedule:
+    # UTC 时间，对应北京时间 10:00
+    - cron: '0 2 * * 4,0'  # 周四 + 周日
+  workflow_dispatch:  # 支持手动触发
+
+jobs:
+  update-data:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      
+      - name: Install dependencies
+        run: |
+          pip install httpx beautifulsoup4 lxml Pillow
+      
+      - name: Run data update script
+        run: |
+          python auto_update.py --status
+          
+          # TODO: 接入自动抓取逻辑
+          # 目前为手动模式，后续可扩展自动爬虫
+          echo "Data update check completed at $(date)"
+      
+      - name: Check for changes
+        id: check_changes
+        run: |
+          if git diff --quiet data/events.json; then
+            echo "changed=false" >> $GITHUB_OUTPUT
+            echo "No changes detected"
+          else
+            echo "changed=true" >> $GITHUB_OUTPUT
+            echo "Changes detected in events data"
+          fi
+      
+      - name: Commit and push if changed
+        if: steps.check_changes.outputs.changed == 'true'
+        run: |
+          git config user.name "GitHub Actions"
+          git config user.email "actions@github.com"
+          git add data/events.json public/data/events.json miniprogram/data/events.json
+          git commit -m "📅 Auto-update events data $(date +%Y-%m-%d)"
+          git push

@@ -1,0 +1,37 @@
+<!--pages/favorites/favorites.wxml-->
+<view class="container">
+  <view style="padding: 30rpx 20rpx;" wx:if="{{favorites.length > 0}}">
+    <text class="text-secondary">已收藏 {{favorites.length}} 场活动</text>
+  </view>
+
+  <block wx:for="{{favorites}}" wx:key="id">
+    <view class="event-card" bindtap="goToDetail" data-id="{{item.id}}">
+      <view class="event-header">
+        <text class="event-title">{{item.title}}</text>
+        <view class="favorite-btn" catchtap="removeFavorite" data-id="{{item.id}}">
+          <text style="font-size: 44rpx; color: #D85A30;">★</text>
+        </view>
+      </view>
+      
+      <view class="event-time">
+        <text>📅 {{item.timeStr}}</text>
+      </view>
+      
+      <view class="event-location">
+        <text>📍 {{item.location.name}}</text>
+      </view>
+      
+      <view class="event-tags">
+        <text class="tag tag-organizer">{{item.organizer}}</text>
+      </view>
+    </view>
+  </block>
+
+  <!-- 空状态 -->
+  <view class="empty-state" wx:if="{{favorites.length === 0}}">
+    <text style="font-size: 80rpx; margin-bottom: 30rpx;">☆</text>
+    <text>还没有收藏任何活动</text>
+    <text class="text-secondary" style="margin-top: 16rpx;">浏览活动时点击星标即可收藏</text>
+    <button class="btn btn-primary" style="margin-top: 40rpx;" bindtap="goHome">去浏览活动</button>
+  </view>
+</view>

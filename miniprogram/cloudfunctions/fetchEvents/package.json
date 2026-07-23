@@ -1,0 +1,1 @@
+{"name": "fetchEvents", "version": "1.0.0", "description": "接收爬虫数据写入云数据库（管理员调用）", "main": "index.js", "dependencies": {"wx-server-sdk": "~2.6.3"}}

@@ -1,0 +1,63 @@
+<view class="agreement-container">
+  <view class="header">
+    <text class="title">用户服务协议</text>
+    <text class="subtitle">更新日期：2026年7月22日</text>
+    <text class="subtitle">生效日期：2026年7月22日</text>
+  </view>
+
+  <scroll-view scroll-y class="content">
+    <view class="section">
+      <text class="section-title">欢迎使用城市人文日历</text>
+      <text class="section-text">本协议是您与城市人文日历小程序运营方之间关于使用本服务所订立的协议。请您仔细阅读本协议的全部内容。</text>
+    </view>
+
+    <view class="section">
+      <text class="section-title">一、服务内容</text>
+      <text class="section-text">1.1 本小程序为用户提供北京地区文化活动信息的聚合展示服务，包括但不限于：</text>
+      <text class="list-item">• 讲座、沙龙、读书会等文化活动的信息展示</text>
+      <text class="list-item">• 按时间、机构、类别筛选活动</text>
+      <text class="list-item">• 收藏感兴趣的活动</text>
+      <text class="list-item">• 活动详情查看与分享</text>
+
+      <text class="section-text">1.2 所有活动信息均来源于公开渠道（如活动主办方官网、新闻媒体等），我们尽力保证信息的准确性和时效性，但不对信息的完整性、准确性做任何承诺。</text>
+    </view>
+
+    <view class="section">
+      <text class="section-title">二、用户行为规范</text>
+      <text class="section-text">2. 您在使用本服务时，应遵守以下规定：</text>
+      <text class="list-item">• 不得利用本服务从事违法或不正当活动</text>
+      <text class="list-item">• 不得干扰或破坏本服务的正常运行</text>
+      <text class="list-item">• 不得传播虚假信息或恶意内容</text>
+      <text class="list-item">• 应当遵守相关法律法规和社会公德</text>
+    </view>
+
+    <view class="section">
+      <text class="section-title">三、知识产权</text>
+      <text class="section-text">3.1 本小程序的代码、设计、文字、图片等内容的知识产权归运营方所有，受法律保护。</text>
+      <text class="section-text">3.2 活动信息中的标题、简介等内容版权归原作者或活动主办方所有。</text>
+    </view>
+
+    <view class="section">
+      <text class="section-title">四、免责声明</text>
+      <text class="list-item">• 本小程序仅提供信息展示服务，不参与活动的组织与举办</text>
+      <text class="list-item">• 因活动取消、延期等原因造成的损失，我们不承担责任</text>
+      <text class="list-item">• 用户参加任何活动前，请务必与主办方确认最新信息</text>
+      <text class="list-item">• 我们保留随时修改、中断或终止服务的权利</text>
+    </view>
+
+    <view class="section">
+      <text class="section-title">五、协议的修改</text>
+      <text class="section-text">我们有权在必要时修改本协议条款。修改后的协议将在小程序内公布，继续使用即视为接受修改后的协议。</text>
+    </view>
+
+    <view class="section">
+      <text class="section-title">六、其他</text>
+      <text class="section-text">6.1 本协议的解释权归运营方所有。</text>
+      <text class="section-text">6.2 如有争议，双方应友好协商解决；协商不成的，可向运营方所在地人民法院提起诉讼。</text>
+    </view>
+  </scroll-view>
+
+  <view class="footer">
+    <button class="agree-btn" bindtap="goBack">我已阅读并同意</button>
+  </view>
+</view>

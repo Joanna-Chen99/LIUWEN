@@ -1,0 +1,40 @@
+<view class="welcome-container">
+  <view class="logo-section">
+    <view class="logo-icon">📚</view>
+    <text class="app-name">城市人文日历</text>
+    <text class="app-slogan">记录城市中的人文时刻</text>
+  </view>
+
+  <view class="feature-list">
+    <view class="feature-item">
+      <text class="feature-icon">📅</text>
+      <text class="feature-text">每周文艺活动一手掌握</text>
+    </view>
+    <view class="feature-item">
+      <text class="feature-icon">🏛️</text>
+      <text class="feature-text">覆盖方所、PAGEONE、SKP等</text>
+    </view>
+    <view class="feature-item">
+      <text class="feature-icon">⭐</text>
+      <text class="feature-text">收藏感兴趣的活动不遗漏</text>
+    </view>
+  </view>
+
+  <view class="agreement-check" bindtap="toggleCheck">
+    <view class="custom-checkbox {{agreed ? 'checked' : ''}}">
+      <text wx:if="{{agreed}}" class="check-mark">✓</text>
+    </view>
+    <text class="check-text">
+      我已阅读并同意
+      <text class="link" catchtap="goPrivacy">《隐私保护指引》</text>
+      和
+      <text class="link" catchtap="goAgreement">《用户服务协议》</text>
+    </text>
+  </view>
+
+  <button class="start-btn {{agreed ? 'active' : ''}}" disabled="{{!agreed}}" bindtap="startApp">
+    开始使用
+  </button>
+
+  <text class="version-text">v1.0.0</text>
+</view>

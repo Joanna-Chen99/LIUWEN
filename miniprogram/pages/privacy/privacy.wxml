@@ -1,0 +1,79 @@
+<view class="privacy-container">
+  <view class="header">
+    <text class="title">隐私保护指引</text>
+    <text class="subtitle">更新日期：2026年7月22日</text>
+    <text class="subtitle">生效日期：2026年7月22日</text>
+  </view>
+
+  <scroll-view scroll-y class="content">
+    <view class="section">
+      <text class="section-title">引言</text>
+      <text class="section-text">城市人文日历（以下简称"我们"）非常重视用户的隐私和个人信息保护。本隐私保护指引旨在向您说明，在使用我们的微信小程序时，我们将如何收集、使用、存储和保护您的个人信息。</text>
+      <text class="section-text">请您在使用我们的服务前，仔细阅读并充分理解本指引。如果您不同意本指引的任何内容，您应当立即停止使用我们的服务。</text>
+    </view>
+
+    <view class="section">
+      <text class="section-title">一、我们如何收集和使用您的个人信息</text>
+      <text class="section-text bold">1.1 我们仅会在必要时收集您的个人信息，具体包括：</text>
+      <text class="list-item">• 设备信息：用于识别设备型号、操作系统版本，以提供适配的服务体验</text>
+      <text class="list-item">• 位置信息（可选）：用于推荐附近的文化活动，仅在您主动授权后获取</text>
+      <text class="list-item">• 收藏记录：用于同步您收藏的活动数据，存储在本地设备</text>
+
+      <text class="section-text bold">1.2 信息的使用目的：</text>
+      <text class="list-item">• 展示北京地区文化活动信息（讲座、读书会、新书发布等）</text>
+      <text class="list-item">• 提供活动筛选、收藏、分享功能</text>
+      <text class="list-item">• 改善产品功能和用户体验</text>
+    </view>
+
+    <view class="section">
+      <text class="section-title">二、我们如何使用 Cookie 和同类技术</text>
+      <text class="section-text">本小程序不使用 Cookie 技术。您的收藏等偏好数据仅存储在本地设备中。</text>
+    </view>
+
+    <view class="section">
+      <text class="section-title">三、我们如何共享、转让、公开披露您的个人信息</text>
+      <text class="section-text bold">3.1 共享：</text>
+      <text class="section-text">我们不会向任何第三方共享您的个人信息，除非：</text>
+      <text class="list-item">• 获得您的明确同意</text>
+      <text class="list-item">• 根据法律法规的要求</text>
+
+      <text class="section-text bold">3.2 转让与公开披露：</text>
+      <text class="section-text">我们不会转让或公开披露您的个人信息。</text>
+    </view>
+
+    <view class="section">
+      <text class="section-title">四、我们如何保存您的个人信息</text>
+      <text class="section-text">• 收藏等用户数据仅保存在您的本地设备中</text>
+      <text class="section-text">• 您可以通过清除小程序数据来删除这些信息</text>
+      <text class="section-text">• 我们不会将您的个人信息上传至服务器进行存储</text>
+    </view>
+
+    <view class="section">
+      <text class="section-title">五、您的权利</text>
+      <text class="list-item">• 您可以随时清除本地存储的数据</text>
+      <text class="list-item">• 您可以随时取消位置信息的授权</text>
+      <text class="list-item">• 您可以卸载小程序来停止所有服务</text>
+      <text class="list-item">• 如果您对本指引有任何疑问，可以通过下方的联系方式与我们联系</text>
+    </view>
+
+    <view class="section">
+      <text class="section-title">六、未成年人保护</text>
+      <text class="section-text">我们非常重视对未成年人个人信息的保护。若您是18周岁以下的未成年人，建议请您的监护人陪同阅读本指引，并在取得监护人同意的前提下使用我们的服务。</text>
+    </view>
+
+    <view class="section">
+      <text class="section-title">七、本指引如何更新</text>
+      <text class="section-text">我们会适时更新本隐私保护指引。更新后的指引将在小程序内公布，重大变更时会以更明显的方式通知您。</text>
+    </view>
+
+    <view class="section">
+      <text class="section-title">八、联系我们</text>
+      <text class="section-text">如果您对本隐私保护指引有任何疑问、意见或建议，请通过以下方式与我们联系：</text>
+      <text class="section-text bold">邮箱：contact@bjwenyi.com（示例，请替换为真实邮箱）</text>
+    </view>
+  </scroll-view>
+
+  <view class="footer">
+    <button class="agree-btn" bindtap="goBack">我已阅读并同意</button>
+  </view>
+</view>

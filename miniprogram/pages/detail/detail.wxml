@@ -1,0 +1,128 @@
+<!--pages/detail/detail.wxml-->
+<view class="container" wx:if="{{event}}">
+  <!-- 标题区 -->
+  <view class="card">
+    <view class="detail-title">{{event.title}}</view>
+
+    <view style="display: flex; justify-content: space-between; align-items: center; margin-top: 20rpx;">
+      <view bindtap="toggleFavorite" style="padding: 16rpx; display: flex; align-items: center;">
+        <text style="font-size: 44rpx; color: {{isFavorited ? '#D85A30' : '#CCCCCC'}};">{{isFavorited ? '★' : '☆'}}</text>
+        <text style="font-size: 22rpx; color: #999; margin-left: 8rpx;">{{isFavorited ? '已收藏' : '收藏'}}</text>
+      </view>
+      <view wx:if="{{inCalendar}}" style="display: flex; align-items: center;">
+        <text style="font-size: 26rpx; color: #52C41A;">📆 已存日历</text>
+        <text style="font-size: 20rpx; color: #999; margin-left: 12rpx;" bindtap="removeFromCalendar">移除</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 时间地点 -->
+  <view class="card">
+    <view class="info-row">
+      <text class="info-label">📅 时间</text>
+      <text class="info-value text-accent">{{timeRange}}</text>
+    </view>
+
+    <view class="info-row" style="margin-top: 24rpx;">
+      <text class="info-label">📍 地点</text>
+      <text class="info-value">{{event.location.name}}</text>
+    </view>
+
+    <view class="info-row" style="margin-top: 12rpx;">
+      <text class="info-value text-secondary" style="font-size: 24rpx;">{{event.location.address}}</text>
+    </view>
+
+    <view class="info-row" style="margin-top: 24rpx;">
+      <text class="info-label">🏛️ 机构</text>
+      <text class="tag tag-organizer">{{event.organizer}}</text>
+    </view>
+
+    <view class="info-row" style="margin-top: 24rpx;">
+      <text class="info-label">💰 费用</text>
+      <text class="info-value" style="color: {{event.fee.includes('免费') ? '#52C41A' : '#FA8C16'}};">{{event.fee}}</text>
+    </view>
+  </view>
+
+  <!-- 嘉宾 -->
+  <view class="card" wx:if="{{event.hosts && event.hosts.length > 0}}">
+    <view class="section-title">嘉宾</view>
+    <view style="margin-top: 20rpx;">
+      <block wx:for="{{event.hosts}}" wx:key="*this">
+        <view class="host-item">• {{item}}</view>
+      </block>
+    </view>
+  </view>
+
+  <!-- 分类标签 -->
+  <view class="card" wx:if="{{event.category && event.category.length > 0}}">
+    <view class="section-title">分类</view>
+    <view style="margin-top: 20rpx; display: flex; flex-wrap: wrap;">
+      <block wx:for="{{event.category}}" wx:key="*this">
+        <text class="tag tag-category">{{item}}</text>
+      </block>
+    </view>
+  </view>
+
+  <!-- 活动简介 -->
+  <view class="card" wx:if="{{event.description}}">
+    <view class="section-title">活动简介</view>
+    <view class="desc-content">
+      <text>{{event.description}}</text>
+    </view>
+  </view>
+
+  <!-- 操作按钮区 -->
+  <view style="padding: 30rpx 0;">
+
+    <!-- 报名按钮（优先级最高） -->
+    <button
+      wx:if="{{hasRegistration}}"
+      class="btn btn-register"
+      style="width: 100%; height: 96rpx; line-height: 96rpx; font-size: 32rpx; border-radius: 48rpx;"
+      bindtap="goToRegister">
+      🎫 立即报名
+    </button>
+
+    <!-- 日历按钮 -->
+    <button
+      wx:if="{{!inCalendar}}"
+      class="btn btn-primary"
+      style="width: 100%; height: 88rpx; line-height: 88rpx; font-size: 30rpx; border-radius: 44rpx; {{hasRegistration ? 'margin-top: 20rpx;' : ''}}"
+      bindtap="addToCalendar">
+      📆 写入系统日历
+    </button>
+    <view
+      wx:elif="{{true}}"
+      class="btn btn-success"
+      style="width: 100%; height: 88rpx; line-height: 88rpx; font-size: 30rpx; border-radius: 44rpx; text-align: center; {{hasRegistration ? 'margin-top: 20rpx;' : ''}}"
+      bindtap="removeFromCalendar">
+      ✓ 已写入系统日历（点击移除标记）
+    </view>
+
+    <!-- 自动存日历开关 -->
+    <view class="auto-calendar-toggle" bindtap="toggleAutoAddCalendar">
+      <view class="toggle-info">
+        <text class="toggle-title">收藏时自动写入日历</text>
+        <text class="toggle-desc">开启后，每次收藏活动会自动写入系统日历</text>
+      </view>
+      <view class="switch-box {{autoAddCalendar ? 'on' : 'off'}}">
+        <view class="switch-dot"></view>
+      </view>
+    </view>
+
+    <!-- 分享 -->
+    <button
+      class="btn btn-outline"
+      style="width: 100%; height: 88rpx; line-height: 88rpx; font-size: 30rpx; border-radius: 44rpx; margin-top: 20rpx;"
+      bindtap="onShare"
+      open-type="share">
+      📤 分享给朋友
+    </button>
+  </view>
+</view>
+
+<!-- 空状态 -->
+<view class="empty-state" wx:else>
+  <text>活动不存在</text>
+  <text class="text-secondary" style="margin-top: 16rpx;">可能已被删除或ID错误</text>
+</view>
