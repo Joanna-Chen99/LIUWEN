@@ -129,12 +129,16 @@ def run_scraper(source: str = "all", output_file: Path = DEFAULT_OUTPUT,
                 city_output = output_file.parent / f"{output_file.stem}_{city}{output_file.suffix}"
                 city_events = run_multi(source=source, output_file=str(city_output), city=city)
 
-                # 给每个事件添加城市标记（如果还没有）
+                # 🔧 修复：将 Event 对象转换为字典，并添加城市标记
+                from dataclasses import asdict
+                city_event_dicts = []
                 for event in city_events:
-                    if 'city' not in event or not event['city']:
-                        event['city'] = city
+                    event_dict = asdict(event) if hasattr(event, '__dataclass_fields__') else event
+                    if 'city' not in event_dict or not event_dict.get('city'):
+                        event_dict['city'] = city
+                    city_event_dicts.append(event_dict)
 
-                all_events.extend(city_events)
+                all_events.extend(city_event_dicts)
                 print(f"   ✅ {city}: 获取 {len(city_events)} 条活动")
 
             except Exception as e:

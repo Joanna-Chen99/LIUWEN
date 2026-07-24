@@ -21,16 +21,21 @@ from bs4 import BeautifulSoup
 from .. import create_event, CST, SUPPORTED_CITIES, logger
 
 # ====== 配置 ======
+# 豆瓣同城 URL（两种格式）
+# 旧格式：{city}.douban.com/events/future-all（仅部分一线城市支持）
+# 新格式：www.douban.com/location/{city}/（所有城市都支持）✅ 推荐
 DOUBAN_CITY_URLS = {
+    # 一线城市使用旧格式（已验证可用）
     "北京": "https://beijing.douban.com/events/future-all",
     "上海": "https://shanghai.douban.com/events/future-all",
-    "杭州": "https://hangzhou.douban.com/events/future-all",
     "广州": "https://guangzhou.douban.com/events/future-all",
-    "成都": "https://chengdu.douban.com/events/future-all",
-    # 🆕 新增城市
-    "长沙": "https://changsha.douban.com/events/future-all",
-    "武汉": "https://wuhan.douban.com/events/future-all",
-    "昆明": "https://kunming.douban.com/events/future-all",
+    # 其他城市使用新格式 ✅
+    "杭州": "https://www.douban.com/location/hangzhou/",
+    "成都": "https://www.douban.com/location/chengdu/",
+    # 🆕 新增城市（使用新格式）
+    "长沙": "https://www.douban.com/location/changsha/",
+    "武汉": "https://www.douban.com/location/wuhan/",
+    "昆明": "https://www.douban.com/location/kunming/",
 }
 
 HEADERS = {

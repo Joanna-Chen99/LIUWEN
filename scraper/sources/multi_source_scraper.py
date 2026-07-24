@@ -188,19 +188,23 @@ class MultiSourceScraper:
         return unique_events
 
     def _scrape_douban(self, city: str = "北京") -> List[Event]:
-        """爬取豆瓣同城 HTML 版（独立实现，支持多城市）"""
+        """爬取豆瓣同城 HTML 版（独立实现，支持多城市+新旧格式）"""
         events = []
 
-        # 豆瓣同城 URL 映射
+        # 🆕 豆瓣同城 URL 映射（2026-07-24 更新：使用新格式）
+        # 旧格式：{city}.douban.com/events/future-all（仅部分一线城市）
+        # 新格式：www.douban.com/location/{city}/（所有城市都支持）✅
         DOUBAN_CITY_URLS = {
+            # 一线城市（旧格式，已验证可用）
             "北京": "https://beijing.douban.com/events/future-all",
             "上海": "https://shanghai.douban.com/events/future-all",
-            "杭州": "https://hangzhou.douban.com/events/future-all",
             "广州": "https://guangzhou.douban.com/events/future-all",
-            "成都": "https://chengdu.douban.com/events/future-all",
-            "长沙": "https://changsha.douban.com/events/future-all",
-            "武汉": "https://wuhan.douban.com/events/future-all",
-            "昆明": "https://kunming.douban.com/events/future-all",
+            # 其他城市（新格式 ✅ 2024-07-24 验证可用）
+            "杭州": "https://www.douban.com/location/hangzhou/",
+            "成都": "https://www.douban.com/location/chengdu/",
+            "长沙": "https://www.douban.com/location/changsha/",
+            "武汉": "https://www.douban.com/location/wuhan/",
+            "昆明": "https://www.douban.com/location/kunming/",
         }
 
         url = DOUBAN_CITY_URLS.get(city)
@@ -224,18 +228,42 @@ class MultiSourceScraper:
 
             soup = BeautifulSoup(response.text, 'html.parser')
 
-            # 解析活动列表（豆瓣实际结构：#db-events-list > ul.events-list > li）
+            # 🔧 支持两种页面格式（2026-07-24 更新）
+            # 旧格式：#db-events-list > ul.events-list > li（北京/上海/广州）
+            # 新格式：ul.events-list > li.list-entry（其他城市）
+
+            items = []
+
+            # 方法1：尝试旧格式
             events_list = soup.find(id='db-events-list')
-            if not events_list:
-                logger.warning("未找到事件列表容器 #db-events-list")
+            if events_list:
+                ul = events_list.find('ul', class_='events-list') or events_list
+                items = ul.find_all('li') if ul else []
+
+            # 方法2：尝试新格式（如果旧格式没找到数据）
+            if not items:
+                uls = soup.find_all('ul', class_='events-list')
+                for ul in uls:
+                    list_items = ul.find_all('li', class_='list-entry')
+                    if list_items:
+                        items.extend(list_items)
+
+            if not items:
+                logger.warning("未找到任何活动列表项")
                 return events
 
-            ul = events_list.find('ul', class_='events-list') or events_list
-            items = ul.find_all('li') if ul else []
+            logger.info(f"找到 {len(items)} 个活动列表项")
 
             for item in items[:30]:  # 最多30条
                 try:
-                    title_tag = item.find('a', class_='title') or item.find('span', class_='title')
+                    # 🔧 新格式：标题在 div.title > a 中
+                    title_div = item.find('div', class_='title')
+                    if title_div:
+                        title_tag = title_div.find('a')
+                    else:
+                        # 旧格式：标题在 a.title 或 span.title 中
+                        title_tag = item.find('a', class_='title') or item.find('span', class_='title')
+
                     if not title_tag:
                         # 尝试从第一个 <a> 标签获取标题
                         links = item.find_all('a', href=True)
@@ -243,16 +271,22 @@ class MultiSourceScraper:
                     if not title_tag:
                         continue
 
-                    title = title_tag.get_text(strip=True)
+                    # 优先使用 title 属性（更完整），其次使用文本
+                    title = title_tag.get('title', '') or title_tag.get_text(strip=True)
                     if not title or len(title) < 2:
                         continue
 
                     # 提取时间和地点
-                    time_tag = item.find('time') or item.find('span', class_='date') or item.find('span', class_='dt')
+                    time_tag = (item.find('time') or
+                               item.find('span', class_='date') or
+                               item.find('span', class_='dt') or
+                               item.find('p', class_='meta'))
                     time_str = time_tag.get_text(strip=True) if time_tag else ''
 
-                    loc_tag = item.find('span', class_='address') or item.find('p', class_='addr') or item.find('span', class_='loc')
-                    location_name = loc_tag.get_text(strip=True) if loc_tag else ''
+                    loc_tag = (item.find('span', class_='address') or
+                              item.find('p', class_='addr') or
+                              item.find('span', class_='loc'))
+                    location_name = loc_tag.get_text(strip=True) if loc_tag else city
 
                     # 提取链接
                     detail_url = ''
@@ -261,7 +295,7 @@ class MultiSourceScraper:
                     elif link_tag := (item.find('a', href=True)):
                         detail_url = link_tag['href']
 
-                    event_id = f"douban-{hashlib.md5(title.encode()).hexdigest()[:12]}"
+                    event_id = f"douban-{city}-{hashlib.md5(title.encode()).hexdigest()[:12]}"
 
                     events.append(Event(
                         id=event_id,
@@ -270,13 +304,13 @@ class MultiSourceScraper:
                         end_time='',
                         location={'name': location_name, 'address': location_name},
                         hosts=[],
-                        organizer='豆瓣同城',
+                        organizer=f'豆瓣同城-{city}',
                         category=['文化活动'],
                         tags=[],
                         description=title,
                         fee='免费/收费详见活动页面',
                         registration_url=detail_url if detail_url.startswith('http') else '',
-                        city='北京',
+                        city=city,  # 🆕 使用实际城市名
                         status='upcoming',
                         source='douban_html',
                     ))
