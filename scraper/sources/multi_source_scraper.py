@@ -31,6 +31,9 @@ from dataclasses import dataclass, asdict
 import requests
 from bs4 import BeautifulSoup
 
+# 导入豆瓣爬虫的机构识别函数
+from scraper.sources.douban_html import _infer_organizer
+
 # 配置日志
 logging.basicConfig(
     level=logging.INFO,
@@ -283,10 +286,32 @@ class MultiSourceScraper:
                                item.find('p', class_='meta'))
                     time_str = time_tag.get_text(strip=True) if time_tag else ''
 
-                    loc_tag = (item.find('span', class_='address') or
-                              item.find('p', class_='addr') or
-                              item.find('span', class_='loc'))
-                    location_name = loc_tag.get_text(strip=True) if loc_tag else city
+                    # 🔧 增强场地提取（2026-07-24 修复）
+                    # 豆瓣HTML结构：<li title="完整地址">地区 场地名</li>
+                    location_name = city  # 默认值
+
+                    # 方法1: 查找有 title 属性的 <li>（最准确，包含完整地址）
+                    meta_items = item.find_all('li')
+                    for li in meta_items:
+                        li_title = li.get('title', '')
+                        if li_title and ('区' in li_title or '路' in li_title or '街' in li_title or '店' in li_title):
+                            # 提取具体场地名（通常是最后一个词/词组）
+                            loc_text = li.get_text(strip=True)
+                            # 格式通常是 "朝阳区 英皇影城三里屯店"，取最后部分
+                            parts = loc_text.split()
+                            if len(parts) > 1:
+                                location_name = ' '.join(parts[1:])  # 取地区之后的部分
+                            elif loc_text:
+                                location_name = loc_text
+                            break
+
+                    # 方法2: 如果方法1失败，尝试旧选择器
+                    if location_name == city:
+                        loc_tag = (item.find('span', class_='address') or
+                                  item.find('p', class_='addr') or
+                                  item.find('span', class_='loc'))
+                        if loc_tag:
+                            location_name = loc_tag.get_text(strip=True)
 
                     # 提取链接
                     detail_url = ''
@@ -300,14 +325,21 @@ class MultiSourceScraper:
                     # 🔧 解析中文时间为 ISO 8601 格式
                     parsed_time, parsed_end_time = self._parse_chinese_time(time_str)
 
+                    # 🔧 使用机构识别函数（从 douban_html 导入）
+                    # 优先识别优质机构（理想国、单向空间、方所等），而非简单标记"豆瓣同城"
+                    organizer_name = _infer_organizer(location_name, title, city)
+                    if not organizer_name or '豆瓣同城' in organizer_name:
+                        # 如果无法识别具体机构，使用场地信息作为备选
+                        organizer_name = location_name if location_name != city else f'豆瓣同城({city})'
+
                     events.append(Event(
                         id=event_id,
                         title=title,
                         time=parsed_time,
                         end_time=parsed_end_time,
-                        location={'name': location_name, 'address': location_name},
+                        location={'name': location_name, 'address': f'{city} {location_name}'},
                         hosts=[],
-                        organizer=f'豆瓣同城-{city}',
+                        organizer=organizer_name,
                         category=['文化活动'],
                         tags=[],
                         description=title,

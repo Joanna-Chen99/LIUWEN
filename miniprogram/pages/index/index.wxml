@@ -72,7 +72,7 @@
         
         <view class="event-time">
           <text>📅 {{item.timeStr}}</text>
-          <text wx:if="{{item.status === 'ended'}}" class="tag tag-ended" style="margin-left: 16rpx;">已结束</text>
+          <text wx:if="{{item.isEnded}}" class="tag tag-ended" style="margin-left: 16rpx;">已结束</text>
         </view>
         
         <view class="event-location">

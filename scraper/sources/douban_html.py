@@ -417,6 +417,28 @@ def _infer_organizer(location: str, title: str, city: str = "北京") -> str:
             if kw in text:
                 return org
 
+    # 🆕 通用模式匹配（2026-07-24 增强）
+    # 如果白名单没匹配到，尝试从文本中提取常见文化场所类型
+    import re
+
+    # 匹配 "XXX美术馆"、"XXX博物馆"、"XXX图书馆"、"XXX书店" 等
+    venue_patterns = [
+        (r'([\u4e00-\u9fa5]{2,8}美术馆)', '美术馆'),
+        (r'([\u4e00-\u9fa5]{2,8}博物馆)', '博物馆'),
+        (r'([\u4e00-\u9fa5]{2,8}图书馆)', '图书馆'),
+        (r'([\u4e00-\u9fa5]{2,8}书店)', '书店'),
+        (r'([\u4e00-\u9fa5]{2,8}画廊)', '画廊'),
+        (r'([\u4e00-\u9fa5]{2,8}艺术中心)', '艺术中心'),
+        (r'([\u4e00-\u9fa5]{2,8}大剧院)', '大剧院'),
+        (r'([\u4e00-\u9fa5]{2,8}剧场)', '剧场'),
+        (r'(UCCA|PAGEONE|SKP|OCAT|A4|CGK|PSA)', '知名场馆'),  # 英文名场馆
+    ]
+
+    for pattern, category in venue_patterns:
+        match = re.search(pattern, text)
+        if match:
+            return match.group(1)
+
     return ""
 
 

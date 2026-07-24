@@ -56,11 +56,26 @@ exports.main = async (event, context) => {
       .limit(pageSize)
       .get()
 
-    // 获取所有机构列表
+    // 获取所有机构列表（按优先级排序）
+    const ORGANIZER_PRIORITY = {
+      '理想国': 1,
+      '单向空间': 2,
+      '三联韬奋书店': 3,
+      '方所': 4,
+      'UCCA尤伦斯当代艺术中心': 5,
+      'UCCA': 5,
+      'PAGEONE': 6,
+      'SKP RENDEZ-VOUS': 7,
+      '建投书局': 8,
+      '中信书店': 9,
+      '首都图书馆': 10,
+      '中华书局': 11,
+    };
     const organizersRes = await db.collection(EVENTS_COLLECTION)
       .field({ organizer: true })
       .get()
-    const uniqueOrganizers = [...new Set(organizersRes.data.map(e => e.organizer))].sort()
+    const uniqueOrganizers = [...new Set(organizersRes.data.map(e => e.organizer))]
+      .sort((a, b) => (ORGANIZER_PRIORITY[a] || 99) - (ORGANIZER_PRIORITY[b] || 99))
 
     console.log('[getEvents] 返回:', result.data.length, '条, 总计:', total)
 

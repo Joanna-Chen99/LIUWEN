@@ -150,12 +150,17 @@ Page({
       'all'
     );
 
+    const now = new Date();
+
     events = events.map(event => {
       const d = new Date(event.time);
       const timeStr = `${d.getMonth()+1}月${d.getDate()}日 ${this.formatTime(d)}`;
+      // 🆕 检测是否已结束
+      const isEnded = (event.status === 'ended') || (d < now);
       return {
         ...event,
         timeStr,
+        isEnded: isEnded,  // 用于前端显示【已结束】标签
         hostsStr: event.hosts ? event.hosts.slice(0, 3).join(' / ') + (event.hosts.length > 3 ? ' 等' : '') : '',
         isFavorited: app.isFavorite(event.id)
       };
@@ -198,15 +203,35 @@ Page({
 
   onDateTap(e) {
     const date = e.currentTarget.dataset.date;
-    const events = (app.globalData.events || [])
+    const now = new Date();
+
+    let events = (app.globalData.events || [])
       .filter(e => e.time.startsWith(date))
-      .sort((a, b) => new Date(a.time) - new Date(b.time))
-      .map(event => ({
-        ...event,
-        timeStr: `${new Date(event.time).getMonth()+1}月${new Date(event.time).getDate()}日 ${this.formatTime(new Date(event.time))}`,
-        hostsStr: event.hosts ? event.hosts.slice(0, 3).join(' / ') + (event.hosts.length > 3 ? ' 等' : '') : '',
-        isFavorited: app.isFavorite(event.id)
-      }));
+      .sort((a, b) => {
+        // 排序规则：未开始 > 已结束
+        const aTime = new Date(a.time);
+        const bTime = new Date(b.time);
+        const aEnded = (a.status === 'ended') || aTime < now;
+        const bEnded = (b.status === 'ended') || bTime < now;
+
+        if (!aEnded && bEnded) return -1;
+        if (aEnded && !bEnded) return 1;
+
+        // 未开始：时间升序（即将开始的在前）
+        if (!aEnded && !bEnded) return aTime - bTime;
+        // 已结束：时间降序（最近结束的在前）
+        return bTime - aTime;
+      })
+      .map(event => {
+        const d = new Date(event.time);
+        return {
+          ...event,
+          timeStr: `${d.getMonth()+1}月${d.getDate()}日 ${this.formatTime(d)}`,
+          isEnded: (event.status === 'ended') || (d < now),
+          hostsStr: event.hosts ? event.hosts.slice(0, 3).join(' / ') + (event.hosts.length > 3 ? ' 等' : '') : '',
+          isFavorited: app.isFavorite(event.id)
+        };
+      });
 
     this.setData({ filteredEvents: events });
   },

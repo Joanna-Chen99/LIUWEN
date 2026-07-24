@@ -733,7 +733,18 @@ App({
           self.onDataLoaded(res.result.data.events, 'cloud');
 
           if (res.result.data.organizers && res.result.data.organizers.length > 0) {
-            self.globalData.organizers = res.result.data.organizers;
+            // 🎯 前端强制按优先级排序（不依赖云函数）
+            var ORG_PRIORITY = {
+              '理想国': 1, '单向空间': 2, '三联韬奋书店': 3,
+              '三联书店': 3, '方所': 4, 'UCCA尤伦斯当代艺术中心': 5,
+              'UCCA': 5, 'UCCA Edge': 5, 'PAGEONE': 6, 'SKP RDV': 7,
+              '建投书局': 8, '中信书店': 9, '首都图书馆': 10,
+              '中华书局': 11, '中间美术馆': 12
+            };
+            var sortedOrgs = res.result.data.organizers.slice().sort(function(a, b) {
+              return (ORG_PRIORITY[a] || 99) - (ORG_PRIORITY[b] || 99);
+            });
+            self.globalData.organizers = sortedOrgs;
           }
 
           self.saveToCache(res.result.data.events);
@@ -868,7 +879,32 @@ App({
       events = events.filter(function(e) { return e.category && e.category.indexOf(category) > -1; });
     }
 
-    events.sort(function(a, b) { return new Date(a.time) - new Date(b.time); });
+    // 🎯 排序规则（v4.0）：
+    //   1. 所有未开始的活动排在已结束活动之前
+    //   2. 未开始的活动：时间越早（即将开始）排越前（升序）
+    //   3. 已结束的活动：时间越靠近现在（最近结束）排越前（降序）
+    var now = new Date();
+
+    events.sort(function(a, b) {
+      var aTime = new Date(a.time);
+      var bTime = new Date(b.time);
+      var aEnded = (a.status === 'ended') || aTime < now;
+      var bEnded = (b.status === 'ended') || bTime < now;
+
+      // 规则1: 未开始 > 已结束
+      if (!aEnded && bEnded) return -1;
+      if (aEnded && !bEnded) return 1;
+
+      // 规则2&3: 同状态内按时间排序
+      if (!aEnded && !bEnded) {
+        // 未开始：时间升序（即将开始的在前）
+        return aTime - bTime;
+      } else {
+        // 已结束：时间降序（最近结束的在前）
+        return bTime - aTime;
+      }
+    });
+
     return events;
   },
 
