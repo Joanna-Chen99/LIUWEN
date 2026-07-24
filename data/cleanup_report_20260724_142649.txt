@@ -1,0 +1,16 @@
+{
+  "total": 30,
+  "deleted": 0,
+  "kept": 30,
+  "details": [
+    {
+      "rule": "黑名单关键词 (demo/test/若曯等)",
+      "count": 0
+    },
+    {
+      "rule": "非文化活动 (观影团/优惠券等)",
+      "count": 0
+    }
+  ],
+  "dry_run": true
+}

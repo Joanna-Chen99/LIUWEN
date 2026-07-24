@@ -1,10 +1,13 @@
-# GitHub Actions — 城市人文日历 自动数据更新
-# =============================================
+# GitHub Actions — 城市人文日历 自动数据更新（多城市版）
+# =====================================================
 # 定时任务：每周四、周日 10:00 (UTC+8) 自动运行爬虫
 # 手动触发：在 Actions 页面点击 "Run workflow"
 #
+# 支持城市：北京、上海、杭州、广州、成都、长沙、武汉、昆明
+# 时间范围：自动抓取前后2周的活动数据
+#
 # 流程：
-#   1. 运行 Python 爬虫抓取各数据源
+#   1. 运行 Python 爬虫抓取各城市各数据源
 #   2. 合并去重生成 events.json
 #   3. 推送到微信云开发数据库
 #   4. 失败时创建 Issue 告警
@@ -32,6 +35,16 @@ on:
           - douban
           - institutions
           - gov
+      cities:
+        description: '目标城市（逗号分隔，默认全部城市）'
+        required: false
+        default: ''
+        type: string
+      all_cities:
+        description: '抓取所有支持的城市'
+        required: false
+        default: true
+        type: boolean
       dry_run:
         description: '试运行（不推送云端）'
         required: false
@@ -80,18 +93,31 @@ jobs:
           WECHAT_APPSECRET: ${{ secrets.WECHAT_APPSECRET }}
           ENV_ID: "cloud1-d4gfqy3l3f4c767e6"
           SOURCE: "${{ github.event.inputs.source || 'all' }}"
+          CITIES: "${{ github.event.inputs.cities || '' }}"
+          ALL_CITIES: "${{ github.event.inputs.all_cities || 'true' }}"
         run: |
           DRY_RUN_FLAG=""
           if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
             DRY_RUN_FLAG="--dry-run"
           fi
 
+          # 构建城市参数
+          CITIES_FLAG=""
+          if [ "$ALL_CITIES" = "true" ] || [ -z "$CITIES" ]; then
+            CITIES_FLAG="--all-cities"
+            TARGET_CITIES="所有城市"
+          else
+            CITIES_FLAG="--cities $CITIES"
+            TARGET_CITIES="$CITIES"
+          fi
+
           echo "📅 开始自动更新流程..."
           echo "   数据源: $SOURCE"
+          echo "   目标城市: $TARGET_CITIES"
           echo "   试运行: ${{ github.event.inputs.dry_run || 'false' }}"
           echo ""
 
-          python3 auto_update.py --source "$SOURCE" $DRY_RUN_FLAG
+          python3 auto_update.py --source "$SOURCE" $CITIES_FLAG $DRY_RUN_FLAG
 
           # 统计结果
           if [ -f data/auto_scraped_events.jsonl ]; then
@@ -173,6 +199,7 @@ jobs:
           echo "========================================="
           echo "   触发方式: ${{ github.event_name }}"
           echo "   数据源: ${{ github.event.inputs.source || 'all' }}"
+          echo "   目标城市: ${{ github.event.inputs.cities || '所有城市' }}"
           echo "   获取活动: ${{ steps.scraper.outputs.event_count || 0 }} 条"
           echo "   推送状态: 已集成在 auto_update.py 中"
           echo "   运行时间: $(date)"

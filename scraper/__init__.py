@@ -36,7 +36,7 @@ OUTPUT_FILE = DATA_DIR / "events.json"
 CST = timezone(timedelta(hours=8))
 
 # 支持的城市
-SUPPORTED_CITIES = ["北京", "杭州", "上海", "广州", "成都"]
+SUPPORTED_CITIES = ["北京", "上海", "杭州", "广州", "成都", "长沙", "武汉", "昆明"]
 
 # 活动类型映射（统一分类）
 CATEGORY_MAP = {

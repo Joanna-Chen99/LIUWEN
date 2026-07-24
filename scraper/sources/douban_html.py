@@ -27,6 +27,10 @@ DOUBAN_CITY_URLS = {
     "杭州": "https://hangzhou.douban.com/events/future-all",
     "广州": "https://guangzhou.douban.com/events/future-all",
     "成都": "https://chengdu.douban.com/events/future-all",
+    # 🆕 新增城市
+    "长沙": "https://changsha.douban.com/events/future-all",
+    "武汉": "https://wuhan.douban.com/events/future-all",
+    "昆明": "https://kunming.douban.com/events/future-all",
 }
 
 HEADERS = {
@@ -159,7 +163,7 @@ def _parse_single_item(item, city: str) -> Optional[dict]:
     category = _infer_category_from_text(title, category_text, description)
 
     # 推断机构
-    organizer = _infer_organizer(location, title)
+    organizer = _infer_organizer(location, title, city)
 
     # 费用
     fee = "免费"
@@ -281,11 +285,12 @@ def _infer_category_from_text(title: str, cat_text: str, content: str) -> list[s
     return categories or ["其他"]
 
 
-def _infer_organizer(location: str, title: str) -> str:
-    """从地点和标题推断主办机构"""
+def _infer_organizer(location: str, title: str, city: str = "北京") -> str:
+    """从地点和标题推断主办机构（支持多城市本地化）"""
     text = f"{location} {title}"
 
-    org_keywords = [
+    # ====== 北京机构 ======
+    beijing_orgs = [
         ("PAGEONE", ["PAGEONE", "pageone"]),
         ("方所", ["方所"]),
         ("SKP RENDEZ-VOUS", ["SKP", "RENDEZ", "skp"]),
@@ -297,7 +302,110 @@ def _infer_organizer(location: str, title: str) -> str:
         ("Jetlag Books", ["jetlag", "Jetlag"]),
         ("UCCA", ["UCCA", "ucca"]),
         ("郎园Vintage", ["郎园", "vintage"]),
+        ("理想国", ["理想国", "imagine"]),
+        ("中华书局", ["中华书局"]),
+        ("中间美术馆", ["中间美术馆"]),
     ]
+
+    # ====== 上海机构 ======
+    shanghai_orgs = [
+        ("朵云书院", ["朵云书院", "朵云"]),
+        ("光的空间", ["光的空间", "新华中心"]),
+        ("思南书局", ["思南书局", "思南"]),
+        ("上海三联书店", ["上海三联", "READWAY"]),
+        ("上海图书馆", ["上海图书馆", "上图"]),
+        ("当代艺术博物馆(PSA)", ["PSA", "当代艺术博物馆", "Power Station"]),
+        ("龙美术馆", ["龙美术馆", "Long Museum"]),
+        ("余德耀美术馆", ["余德耀美术馆"]),
+        ("西岸美术馆", ["西岸美术馆"]),
+        ("上海影城", ["上海影城"]),
+        ("艺仓美术馆", ["艺仓美术馆"]),
+        ("上海文化广场", ["文化广场"]),
+    ]
+
+    # ====== 广州/深圳机构 ======
+    guangzhou_orgs = [
+        ("方所广州", ["方所", "FangSuo"]),
+        ("1200bookshop", ["1200", "1200bookshop"]),
+        ("联合书店", ["联合书店"]),
+        ("广东省博物馆", ["广东省博物馆", "粤博"]),
+        ("广东美术馆", ["广东美术馆"]),
+        ("广州图书馆", ["广州图书馆"]),
+        ("深圳雅昌艺术中心", ["雅昌", "ARTRON"]),
+        ("OCAT深圳馆", ["OCAT"]),
+        ("设计互联", ["设计互联", "海上世界"]),
+    ]
+
+    # ====== 成都机构 ======
+    chengdu_orgs = [
+        ("方所成都", ["方所", "FangSuo"]),
+        ("新山书店", ["新山书店"]),
+        ("钟书阁成都", ["钟书阁"]),
+        ("三联韬奋成都", ["三联韬奋"]),
+        ("成都博物馆", ["成都博物馆", "成博"]),
+        ("A4美术馆", ["A4美术馆", "A4"]),
+        ("远洋太古里", ["太古里"]),
+        ("宽窄巷子", ["宽窄巷子"]),
+    ]
+
+    # ====== 长沙机构 ======
+    changsha_orgs = [
+        ("长沙图书馆", ["长沙图书馆", "长图"]),
+        ("湖南省博物馆", ["湖南省博物馆", "湘博"]),
+        ("谢子龙影像艺术馆", ["谢子龙", "影像艺术馆"]),
+        ("李自健美术馆", ["李自健美术馆"]),
+        ("岳麓书社", ["岳麓书社", "岳麓"]),
+        ("乐之书店", ["乐之书店"]),
+        ("止间书店", ["止间书店", "止间"]),
+        ("长沙美术馆", ["长沙美术馆"]),
+        ("梅溪湖国际文化艺术中心", ["梅溪湖", "大剧院"]),
+        ("湖南广电", ["湖南卫视", "芒果TV", "广电"]),
+        ("湘江书房", ["湘江书房"]),
+    ]
+
+    # ====== 武汉机构 ======
+    wuhan_orgs = [
+        ("卓尔书店", ["卓尔书店"]),
+        ("物外书店", ["物外书店"]),
+        ("时见鹿书店", ["时见鹿"]),
+        ("湖北省图书馆", ["湖北省图书馆", "省图"]),
+        ("武汉图书馆", ["武汉图书馆"]),
+        ("湖北省博物馆", ["湖北省博物馆", "省博"]),
+        ("武汉美术馆", ["武汉美术馆"]),
+        ("合美术馆", ["合美术馆"]),
+        ("张之洞与武汉博物馆", ["张之洞"]),
+        ("武汉大学", ["武汉大学", "珞珈"]),
+        ("华中科技大学", ["华科", "华中科技"]),
+        ("403国际艺术中心", ["403国际", "403"]),
+        ("K11购物中心", ["K11"]),
+    ]
+
+    # ====== 昆明机构 ======
+    kunming_orgs = [
+        ("东方书店", ["东方书店"]),
+        ("大象书店", ["大象书店"]),
+        ("昆明图书馆", ["昆明图书馆"]),
+        ("云南省博物馆", ["云南省博物馆", "云博"]),
+        ("云南美术馆", ["云南美术馆"]),
+        ("文林街", ["文林街"]),
+        ("翠湖", ["翠湖"]),
+        ("1903公园", ["公园1903", "1903"]),
+        ("云南大学", ["云南大学", "云大"]),
+        ("沙溪古镇", ["沙溪"]),
+        ("昆明当代美术馆", ["CGK", "当代美术馆"]),
+    ]
+
+    # 根据城市选择对应的机构列表
+    org_keywords = {
+        "北京": beijing_orgs,
+        "上海": shanghai_orgs,
+        "广州": guangzhou_orgs,
+        "深圳": guangzhou_orgs,
+        "成都": chengdu_orgs,
+        "长沙": changsha_orgs,
+        "武汉": wuhan_orgs,
+        "昆明": kunming_orgs,
+    }.get(city, beijing_orgs)  # 默认用北京
 
     for org, keywords in org_keywords:
         for kw in keywords:

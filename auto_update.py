@@ -4,8 +4,13 @@ auto_update.py — 城市人文日历 自动更新主入口
 ===============================================
 一键完成：爬取数据 → 清洗去重 → 推送云端 → 生成报告
 
+支持多城市：北京、上海、杭州、广州、成都、长沙、武汉、昆明
+时间范围：自动抓取前后2周的活动数据
+
 使用方法:
-  python auto_update.py                    # 完整流程（爬取+推送）
+  python auto_update.py                    # 完整流程（爬取+推送，默认北京）
+  python auto_update.py --cities 长沙,武汉  # 指定多个城市
+  python auto_update.py --all-cities       # 抓取所有支持的城市
   python auto_update.py --dry-run          # 试运行（只爬取不推送）
   python auto_update.py --source douban    # 指定数据源
   python auto_update.py --output test.jsonl  # 指定输出文件
@@ -13,8 +18,8 @@ auto_update.py — 城市人文日历 自动更新主入口
 依赖: pip install requests beautifulsoup4
 
 作者: 城市人文日历项目组
-日期: 2026-07-23
-版本: v1.0
+日期: 2026-07-24
+版本: v2.0 (多城市版)
 """
 
 import argparse
@@ -29,6 +34,14 @@ from pathlib import Path
 CST = timezone(timedelta(hours=8))
 DATA_DIR = Path(__file__).parent / "data"
 DEFAULT_OUTPUT = DATA_DIR / "auto_scraped_events.jsonl"
+
+# 🆕 多城市配置
+ALL_CITIES = ["北京", "上海", "杭州", "广州", "成都", "长沙", "武汉", "昆明"]
+DEFAULT_CITIES = ["北京"]  # 默认只抓取北京
+
+# 🆕 时间范围配置（2周窗口）
+# 用户要求：比如7月24日，展示7月1日~8月7日的数据
+TIME_RANGE_DAYS = 14  # 前后各7天，共2周
 
 # 云函数配置
 ADMIN_SECRET = "city-humanities-2026"
@@ -70,38 +83,72 @@ REQUIRED_INFO_PATTERNS = [
 ]
 
 
-def run_scraper(source: str = "all", output_file: Path = DEFAULT_OUTPUT) -> int:
+def run_scraper(source: str = "all", output_file: Path = DEFAULT_OUTPUT,
+                 cities: list = None) -> int:
     """
-    运行多源爬虫抓取活动数据
+    运行多源爬虫抓取活动数据（支持多城市）
 
     Args:
         source: 数据源（all/douban/huodongxing/elvita）
         output_file: 输出文件路径
+        cities: 要抓取的城市列表（默认 ["北京"]）
 
     Returns:
         获取到的活动数量
     """
+    if cities is None:
+        cities = DEFAULT_CITIES
+
     print("\n" + "=" * 60)
     print("🕷️ 第一步：运行爬虫抓取数据")
     print("=" * 60)
+    print(f"   📍 目标城市: {', '.join(cities)}")
 
     try:
         # 动态导入多源爬虫
         scraper_dir = Path(__file__).parent / "scraper" / "sources"
         sys.path.insert(0, str(scraper_dir))
 
-        from multi_source_scraper import MultiSourceScraper, run_scraper
+        from multi_source_scraper import MultiSourceScraper, run_scraper as run_multi
 
         # 根据参数选择数据源
         if source != "all":
             print(f"   📌 指定数据源: {source}")
-            # 可以在这里添加特定数据源的逻辑
 
-        # 运行爬虫
-        print(f"\n   🚀 开始爬取...")
-        events = run_scraper(output_file=str(output_file))
+        # 🆕 多城市抓取
+        print(f"\n   🚀 开始爬取 {len(cities)} 个城市...")
 
-        count = len(events) if events else 0
+        all_events = []
+        for city in cities:
+            print(f"\n   {'─' * 40}")
+            print(f"   🏙️ 正在抓取 [{city}] 的活动...")
+            print(f"   {'─' * 40}")
+
+            try:
+                # 为每个城市运行爬虫
+                city_output = output_file.parent / f"{output_file.stem}_{city}{output_file.suffix}"
+                city_events = run_multi(source=source, output_file=str(city_output), city=city)
+
+                # 给每个事件添加城市标记（如果还没有）
+                for event in city_events:
+                    if 'city' not in event or not event['city']:
+                        event['city'] = city
+
+                all_events.extend(city_events)
+                print(f"   ✅ {city}: 获取 {len(city_events)} 条活动")
+
+            except Exception as e:
+                print(f"   ⚠️ {city} 抓取失败: {e}")
+                continue
+
+        # 合并所有城市的数据到统一输出文件
+        if all_events:
+            _save_jsonl(all_events, output_file)
+
+        print(f"\n{'=' * 60}")
+        print(f"✅ 爬取完成！共获取 {len(all_events)} 条活动（{len(cities)} 个城市）")
+
+        count = len(all_events) if all_events else 0
         print(f"\n   ✅ 爬取完成！共获取 {count} 条活动")
 
         return count
@@ -115,6 +162,15 @@ def run_scraper(source: str = "all", output_file: Path = DEFAULT_OUTPUT) -> int:
         import traceback
         traceback.print_exc()
         return 0
+
+
+def _save_jsonl(events: list, output_file: Path):
+    """保存事件列表到 JSON Lines 文件"""
+    output_file.parent.mkdir(parents=True, exist_ok=True)
+    with open(output_file, 'w', encoding='utf-8') as f:
+        for event in events:
+            f.write(json.dumps(event, ensure_ascii=False) + '\n')
+    print(f"   📁 已保存到: {output_file}")
 
 
 def load_scraped_data(file_path: Path) -> list:
@@ -537,8 +593,35 @@ def main():
         default="",
         help="云函数 HTTP 触发地址（也可用环境变量 FETCH_EVENTS_URL）"
     )
+    # 🆕 多城市参数
+    parser.add_argument(
+        "--cities", "-c",
+        default="",
+        help="指定要抓取的城市（逗号分隔），如: 长沙,武汉,昆明"
+    )
+    parser.add_argument(
+        "--all-cities",
+        action="store_true",
+        help="抓取所有支持的城市（北京、上海、杭州、广州、成都、长沙、武汉、昆明）"
+    )
 
     args = parser.parse_args()
+
+    # 🆕 解析城市参数
+    target_cities = None
+    if args.all_cities:
+        target_cities = ALL_CITIES
+    elif args.cities:
+        # 解析逗号分隔的城市列表
+        target_cities = [c.strip() for c in args.cities.split(",") if c.strip()]
+        # 验证城市名称
+        invalid_cities = [c for c in target_cities if c not in ALL_CITIES]
+        if invalid_cities:
+            print(f"❌ 不支持的城市: {', '.join(invalid_cities)}")
+            print(f"   支持的城市: {', '.join(ALL_CITIES)}")
+            sys.exit(1)
+    else:
+        target_cities = DEFAULT_CITIES
 
     # 全局设置 URL
     global FETCH_EVENTS_URL
@@ -547,15 +630,17 @@ def main():
     start_time = datetime.now()
 
     print("\n" + "🚀" * 30)
-    print("       城市人文日历 自动更新系统 v1.0")
+    print("       城市人文日历 自动更新系统 v2.0 (多城市版)")
     print("🚀" * 30)
     print(f"\n⏰ 开始时间: {datetime.now(CST).strftime('%Y-%m-%d %H:%M:%S')}")
     print(f"📌 数据源: {args.source}")
+    print(f"🏙️ 目标城市: {', '.join(target_cities)}")
     print(f"📁 输出文件: {args.output}")
     print(f"🔁 试运行: {'是' if args.dry_run else '否'}")
+    print(f"📅 时间范围: 前后 {TIME_RANGE_DAYS//2} 天（共2周窗口）")
 
-    # Step 1: 运行爬虫
-    event_count = run_scraper(source=args.source, output_file=args.output)
+    # Step 1: 运行爬虫（传入城市列表）
+    event_count = run_scraper(source=args.source, output_file=args.output, cities=target_cities)
 
     if event_count == 0:
         print("\n⚠️ 未获取到任何数据，终止流程")

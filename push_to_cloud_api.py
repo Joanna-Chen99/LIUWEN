@@ -357,23 +357,42 @@ class WechatCloudDBClient:
         print(f"\n   📊 当前集合共有 {total_count} 条记录")
 
         # 定义垃圾数据的删除规则（使用正则表达式）
+        # 注意：使用宽松匹配，因为无法查询确认确切格式
         spam_rules = [
             {
-                "name": "黑名单关键词 (demo/test/若曯等)",
-                # 标题包含这些关键词的视为垃圾
+                "name": "黑名单关键词 (demo/test/若曯/凡人等)",
+                # 匹配包含这些关键词的标题
                 "where": {
-                    "title": {
-                        "$regex": "(demo|test|测试|示例|sample|若曯)",
-                        "$options": "i"
-                    }
+                    "$or": [
+                        {"title": {"$regex": "(demo|test|测试|示例|sample)", "$options": "i"}},
+                        {"title": {"$regex": "(若曯)", "$options": "i"}},
+                        {"title": {"$regex": "(凡人.*电影|凡人电影)", "$options": "i"}},
+                        {"title": {"$regex": "(贤Movie|贤.*Movie)", "$options": "i"}},
+                        {"title": {"$regex": "(中国影视创意联)", "$options": "i"}},
+                        {"title": {"$regex": "(逆水行舟)", "$options": "i"}},
+                    ]
                 }
             },
             {
-                "name": "非文化活动 (观影团/优惠券等)",
+                "name": "非文化活动 (观影团/优惠券/团购)",
+                # 匹配非文化类活动
                 "where": {
                     "$or": [
                         {"title": {"$regex": "(观影团|电影票|优惠券|团购|促销)", "$options": "i"}},
-                        {"organizer": {"$regex": "(观影团|电影票)", "$options": "i"}}
+                        {"organizer": {"$regex": "(观影团|电影票)", "$options": "i"}},
+                    ]
+                }
+            },
+            {
+                "name": "豆瓣同城低质量数据",
+                # 来源是豆瓣同城且标题过短或无意义的
+                "where": {
+                    "$and": [
+                        {"source": {"$regex": "(豆瓣|douban)", "$options": "i"}},
+                        {"$or": [
+                            {"title": {"$regex": "^.{0,3}$"}},  # 标题长度<=3
+                            {"title": {"$regex": "^[^\\u4e00-\\u9fff\\w]{2,}$"}},  # 非中文非英文>=2字符
+                        ]}
                     ]
                 }
             },

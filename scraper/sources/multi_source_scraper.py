@@ -128,9 +128,13 @@ class MultiSourceScraper:
         })
         self.seen_titles: Set[str] = set()  # 用于去重
 
-    def scrape_all(self) -> List[Event]:
+    def scrape_all(self, city: str = "北京", source: str = "all") -> List[Event]:
         """
-        执行所有数据源的爬取
+        执行所有数据源的爬取（支持多城市）
+
+        Args:
+            city: 目标城市
+            source: 指定数据源（all/douban/huodongxing/elvita）
 
         Returns:
             去重后的活动列表
@@ -145,17 +149,21 @@ class MultiSourceScraper:
             if not source_config.get('enabled', False):
                 continue
 
+            # 如果指定了数据源，只运行该数据源
+            if source != "all" and source_id != source:
+                continue
+
             logger.info(f"\n{'='*60}")
-            logger.info(f"正在爬取: {source_config['name']}")
+            logger.info(f"正在爬取: {source_config['name']} [{city}]")
             logger.info(f"{'='*60}")
 
             try:
                 if source_id == 'douban_html':
-                    events = self._scrape_douban()
+                    events = self._scrape_douban(city=city)
                 elif source_id == 'elvita_weibo':
-                    events = self._scrape_elvita_weibo()
+                    events = self._scrape_elvita_weibo(city=city)
                 elif source_id == 'huodongxing':
-                    events = self._scrape_huodongxing()
+                    events = self._scrape_huodongxing(city=city)
                 else:
                     events = []
 
@@ -179,13 +187,29 @@ class MultiSourceScraper:
 
         return unique_events
 
-    def _scrape_douban(self) -> List[Event]:
-        """爬取豆瓣同城 HTML 版（独立实现，不依赖外部模块）"""
+    def _scrape_douban(self, city: str = "北京") -> List[Event]:
+        """爬取豆瓣同城 HTML 版（独立实现，支持多城市）"""
         events = []
+
+        # 豆瓣同城 URL 映射
+        DOUBAN_CITY_URLS = {
+            "北京": "https://beijing.douban.com/events/future-all",
+            "上海": "https://shanghai.douban.com/events/future-all",
+            "杭州": "https://hangzhou.douban.com/events/future-all",
+            "广州": "https://guangzhou.douban.com/events/future-all",
+            "成都": "https://chengdu.douban.com/events/future-all",
+            "长沙": "https://changsha.douban.com/events/future-all",
+            "武汉": "https://wuhan.douban.com/events/future-all",
+            "昆明": "https://kunming.douban.com/events/future-all",
+        }
+
+        url = DOUBAN_CITY_URLS.get(city)
+        if not url:
+            logger.warning(f"不支持的城市: {city}")
+            return events
 
         try:
             # 豆瓣同城 URL
-            url = "https://beijing.douban.com/events/future-all"
             logger.info(f"正在访问: {url}")
 
             headers = {
@@ -264,7 +288,7 @@ class MultiSourceScraper:
 
         return events
 
-    def _scrape_elvita_weibo(self) -> List[Event]:
+    def _scrape_elvita_weibo(self, city: str = "北京") -> List[Event]:
         """
         爬取 elvita威's 微博（备用方案）
 
@@ -302,7 +326,7 @@ class MultiSourceScraper:
 
         return events
 
-    def _scrape_huodongxing(self) -> List[Event]:
+    def _scrape_huodongxing(self, city: str = "北京") -> List[Event]:
         """
         爬取活动行北京文化活动
 
@@ -435,20 +459,27 @@ class MultiSourceScraper:
             return 'upcoming'
 
 
-def run_scraper(output_file: str = "data/scraped_events.jsonl"):
+def run_scraper(output_file: str = "data/scraped_events.jsonl",
+                source: str = "all",
+                city: str = "北京") -> list:
     """
-    主函数：执行完整的多源爬取流程
+    主函数：执行完整的多源爬取流程（支持多城市）
 
     Args:
         output_file: 输出文件路径
+        source: 数据源（all/douban/huodongxing/elvita）
+        city: 目标城市
+
+    Returns:
+        事件列表
     """
     print("\n" + "🚀" * 30)
-    print("城市人文日历 - 多源数据聚合爬虫")
+    print(f"城市人文日历 - 多源数据聚合爬虫 [{city}]")
     print("启动时间:", datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
     print("🚀" * 30 + "\n")
 
     scraper = MultiSourceScraper()
-    events = scraper.scrape_all()
+    events = scraper.scrape_all(city=city, source=source)
 
     # 保存结果
     if events:

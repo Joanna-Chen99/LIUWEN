@@ -29,6 +29,9 @@ App({
     ],
     cities: [
       { code: 'beijing', name: '北京', active: true },
+      { code: 'changsha', name: '长沙', active: false },
+      { code: 'wuhan', name: '武汉', active: false },
+      { code: 'kunming', name: '昆明', active: false },
       { code: 'hangzhou', name: '杭州', active: false },
       { code: 'shanghai', name: '上海', active: false },
       { code: 'guangzhou', name: '广州', active: false },
