@@ -345,6 +345,14 @@ def push_to_cloud(events: list, dry_run: bool = False) -> dict:
         # 确保集合存在
         client.create_collection("events")
 
+        # ====== 新增：自动清理垃圾数据 ======
+        print("\n🧹 推送前清理垃圾数据...")
+        cleanup_result = client.delete_spam_records("events", dry_run=False)
+
+        spam_deleted = cleanup_result.get("deleted", 0)
+        if spam_deleted > 0:
+            print(f"   ✅ 已清理 {spam_deleted} 条垃圾数据")
+
         # 注意：不再清空旧数据，改为增量更新
         # 这样可以保留已有的优质机构数据
         # client.delete_all("events")  # 已注释：不清空

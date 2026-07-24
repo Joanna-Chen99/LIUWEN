@@ -18,11 +18,26 @@
 
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import requests
+
+
+# ====== 垃圾数据识别规则 ======
+SPAM_TITLE_KEYWORDS = [
+    'demo', 'test', '测试', '示例', 'sample', '若曯',
+]
+
+# 最低标题长度（低于此值视为垃圾）
+MIN_VALID_TITLE_LENGTH = 3
+
+# 非文化活动关键词（这些不是我们要的文化活动）
+NON_CULTURAL_KEYWORDS = [
+    '观影团', '电影票', '优惠券', '团购', '促销',
+]
 
 
 class WechatCloudDBClient:
@@ -216,6 +231,199 @@ class WechatCloudDBClient:
         except Exception as e:
             print(f"查询数量失败: {e}")
             return -1
+
+    def query_all(self, collection_name: str, limit: int = 100) -> List[Dict]:
+        """查询集合中的所有记录"""
+        print(f"📋 查询集合 '{collection_name}'...")
+
+        all_records = []
+        skip = 0
+
+        while True:
+            query = (
+                'db.collection("' + collection_name + '")'
+                f".skip({skip})"
+                f".limit({limit})"
+                ".get()"
+            )
+
+            try:
+                result = self._api_call("databaseget", query)
+                data_list = result.get("data", [])
+
+                if not data_list:
+                    break
+
+                # 解码 base64 数据
+                import base64
+                for item in data_list:
+                    if isinstance(item, str):
+                        try:
+                            decoded = json.loads(base64.b64decode(item).decode('utf-8'))
+                            all_records.append(decoded)
+                        except:
+                            pass
+                    elif isinstance(item, dict):
+                        all_records.append(item)
+
+                skip += limit
+
+                if len(data_list) < limit:
+                    break
+
+            except Exception as e:
+                print(f"   ⚠️ 查询出错: {e}")
+                break
+
+        print(f"   共查询到 {len(all_records)} 条记录")
+        return all_records
+
+    def delete_by_id(self, collection_name: str, doc_id: str) -> bool:
+        """根据 _id 删除单条记录"""
+        delete_query = (
+            'db.collection("' + collection_name + '")'
+            '.doc("' + doc_id + '")'
+            '.remove()'
+        )
+
+        try:
+            result = self._api_call("databasedelete", delete_query)
+            deleted = result.get("deleted", 0)
+            return deleted > 0
+        except Exception as e:
+            print(f"   ❌ 删除失败 (id={doc_id}): {e}")
+            return False
+
+    def is_spam_record(self, record: Dict) -> tuple:
+        """
+        判断是否为垃圾数据
+
+        Returns:
+            (is_spam: bool, reason: str)
+        """
+        title = record.get('title', '')
+        organizer = record.get('organizer', '')
+
+        # 规则1：黑名单关键词检测
+        title_lower = title.lower().strip()
+        for keyword in SPAM_TITLE_KEYWORDS:
+            if keyword in title_lower:
+                return True, f"包含垃圾关键词: '{keyword}'"
+
+        # 规则2：标题过短（无意义）
+        clean_title = re.sub(r'[\s\W_]+', '', title)
+        if len(clean_title) < MIN_VALID_TITLE_LENGTH:
+            return True, f"标题过短 ({len(clean_title)}字符)"
+
+        # 规则3：纯 emoji 或无实质内容
+        has_chinese = any('\u4e00' <= c <= '\u9fff' for c in clean_title)
+        has_english = any('a' <= c <= 'z' or 'A' <= c <= 'Z' for c in clean_title)
+        if not has_chinese and not has_english and len(clean_title) > 0:
+            return True, "标题无实质内容"
+
+        # 规则4：非文化活动
+        combined = f"{title} {organizer}"
+        for keyword in NON_CULTURAL_KEYWORDS:
+            if keyword in combined:
+                return True, f"非文化活动: '{keyword}'"
+
+        return False, ""
+
+    def delete_spam_records(self, collection_name: str, dry_run: bool = False) -> Dict:
+        """
+        自动清理垃圾数据
+
+        Args:
+            collection_name: 集合名称
+            dry_run: 是否试运行（只扫描不删除）
+
+        Returns:
+            清理结果统计
+        """
+        print("\n" + "=" * 60)
+        print(f"🧹 自动清理垃圾数据 ({'预览模式' if dry_run else '执行模式'})")
+        print("=" * 60)
+
+        # 查询所有记录
+        all_records = self.query_all(collection_name)
+
+        if not all_records:
+            print("\n✅ 集合为空，无需清理")
+            return {"total": 0, "spam_count": 0, "deleted": 0, "kept": 0}
+
+        # 识别垃圾数据
+        spam_records = []
+        kept_records = []
+
+        for record in all_records:
+            is_spam, reason = self.is_spam_record(record)
+
+            if is_spam:
+                spam_records.append({
+                    "_id": record.get("_id"),
+                    "title": record.get("title", "未知")[:40],
+                    "reason": reason,
+                })
+            else:
+                kept_records.append(record)
+
+        # 输出统计
+        print(f"\n   📊 扫描结果:")
+        print(f"   总记录数: {len(all_records)}")
+        print(f"   ✅ 优质数据: {len(kept_records)}")
+        print(f"   🗑️ 垃圾数据: {len(spam_records)}")
+
+        if spam_records:
+            print(f"\n   🗑️ 待删除的垃圾数据:")
+            for i, spam in enumerate(spam_records, 1):
+                print(f"     {i}. [{spam['reason']}] {spam['title']}")
+
+        if dry_run or not spam_records:
+            print(f"\n{'='*60}")
+            if dry_run:
+                print(f"🔍 [预览] 将删除 {len(spam_records)} 条垃圾数据")
+            return {
+                "total": len(all_records),
+                "spam_count": len(spam_records),
+                "deleted": 0,
+                "kept": len(kept_records),
+                "dry_run": dry_run,
+            }
+
+        # 执行删除
+        print(f"\n   🗑️ 开始删除...")
+        deleted_count = 0
+        failed_count = 0
+
+        for spam in spam_records:
+            doc_id = spam["_id"]
+            success = self.delete_by_id(collection_name, doc_id)
+
+            if success:
+                deleted_count += 1
+                print(f"     ✅ 已删除: {spam['title']}")
+            else:
+                failed_count += 1
+                print(f"     ❌ 删除失败: {spam['title']}")
+
+        # 输出最终统计
+        final_count = self.get_count(collection_name)
+
+        print(f"\n{'='*60}")
+        print(f"✅ 清理完成！")
+        print(f"   删除: {deleted_count} 条")
+        print(f"   失败: {failed_count} 条")
+        print(f"   保留: {len(kept_records)} 条")
+        print(f"   集合总数: {final_count} 条")
+        print(f"{'='*60}")
+
+        return {
+            "total": len(all_records),
+            "spam_count": len(spam_records),
+            "deleted": deleted_count,
+            "kept": len(kept_records),
+            "final_count": final_count,
+        }
 
 
 def load_events_jsonl(file_path: str) -> List[Dict]:
