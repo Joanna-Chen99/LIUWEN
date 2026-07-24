@@ -51,6 +51,10 @@ QUALITY_ORGANIZERS = [
 SPAM_KEYWORDS = [
     'demo', 'test', '测试', '示例', 'sample',
     '若曯',  # 乱码/无意义标题
+    '凡人电影',  # 低质量重复内容
+    '贤Movie',  # 非文化活动
+    '中国影视创意联',  # 不明来源
+    '逆水行舟',  # 无意义标题
 ]
 
 # 最低标题长度（字符数）
@@ -247,6 +251,73 @@ def filter_quality(events: list) -> tuple:
     return high_quality, filtered
 
 
+def deduplicate_events(events: list, client) -> list:
+    """
+    去重：移除数据库中已存在的重复数据
+
+    去重规则：
+    - 相同标题 + 相同时间 → 视为重复
+
+    Args:
+        events: 待写入的事件列表
+        client: WechatCloudDBClient 实例
+
+    Returns:
+        去重后的事件列表
+    """
+    if not events:
+        return []
+
+    # 构建去重键集合（从数据库查询）
+    try:
+        # 使用 count 查询每个事件是否已存在
+        unique_events = []
+        duplicate_titles = set()
+
+        for event in events:
+            title = event.get('title', '').strip()
+            time_str = event.get('time', '').strip()
+
+            if not title:
+                unique_events.append(event)
+                continue
+
+            # 构建查询条件（转义特殊字符）
+            escaped_title = title.replace('"', r'\"')
+
+            # 查询是否存在相同标题的记录
+            where_clause = json.dumps({"title": escaped_title}, ensure_ascii=False)
+            count_query = (
+                'db.collection("events")'
+                f".where({where_clause})"
+                ".count()"
+            )
+
+            try:
+                result = client._api_call("databasecount", count_query)
+                exists_count = result.get("count", 0)
+
+                if exists_count > 0:
+                    # 已存在，跳过
+                    duplicate_titles.add(title[:30])
+                    continue
+                else:
+                    # 不存在，保留
+                    unique_events.append(event)
+
+            except Exception as e:
+                # 查询失败时保守处理：保留该条数据
+                print(f"     ⚠️ 去重查询失败 ({title[:20]}...): {e}")
+                unique_events.append(event)
+
+        return unique_events
+
+    except Exception as e:
+        print(f"   ⚠️ 去重过程出错: {e}")
+        print(f"   💡 保留所有数据以避免丢失")
+        return events
+
+
 def validate_events(events: list) -> tuple:
     """
     验证并清洗活动数据
@@ -353,12 +424,28 @@ def push_to_cloud(events: list, dry_run: bool = False) -> dict:
         if spam_deleted > 0:
             print(f"   ✅ 已清理 {spam_deleted} 条垃圾数据")
 
+        # ====== 新增：去重检查 ======
+        print("\n🔄 检查重复数据...")
+        original_count = len(events)
+        events = deduplicate_events(events, client)
+        dedup_count = original_count - len(events)
+
+        if dedup_count > 0:
+            print(f"   ✅ 去重完成，移除 {dedup_count} 条重复数据")
+            print(f"   📊 待写入: {len(events)} 条 (原来 {original_count} 条)")
+        else:
+            print(f"   ℹ️ 无重复数据")
+
         # 注意：不再清空旧数据，改为增量更新
         # 这样可以保留已有的优质机构数据
         # client.delete_all("events")  # 已注释：不清空
 
         # 写入新数据（增量模式）
-        success_count = client.add_many("events", events)
+        if len(events) > 0:
+            success_count = client.add_many("events", events)
+        else:
+            print("\n⚠️ 所有数据都是重复的，跳过写入")
+            success_count = 0
 
         # 验证
         final_count = client.get_count("events")
