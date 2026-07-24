@@ -297,11 +297,14 @@ class MultiSourceScraper:
 
                     event_id = f"douban-{city}-{hashlib.md5(title.encode()).hexdigest()[:12]}"
 
+                    # 🔧 解析中文时间为 ISO 8601 格式
+                    parsed_time, parsed_end_time = self._parse_chinese_time(time_str)
+
                     events.append(Event(
                         id=event_id,
                         title=title,
-                        time=time_str or datetime.now().isoformat(),
-                        end_time='',
+                        time=parsed_time,
+                        end_time=parsed_end_time,
                         location={'name': location_name, 'address': location_name},
                         hosts=[],
                         organizer=f'豆瓣同城-{city}',
@@ -481,6 +484,66 @@ class MultiSourceScraper:
             if cn_name in name:
                 return standard_name
         return name or '其他文化机构'
+
+    def _parse_chinese_time(self, time_str: str) -> tuple:
+        """
+        解析中文时间文本为 ISO 8601 格式
+
+        支持的格式：
+        - "7月24日 周五 08:00" → ("2026-07-24T08:00:00+08:00", "2026-07-24T10:00:00+08:00")
+        - "07月24日 周四 19:30" → 同上
+        - "2026-07-25 15:00" → ("2026-07-25T15:00:00+08:00", ...)
+        - "" → (当前时间ISO, 当前时间+2小时)
+
+        Returns:
+            (start_time_iso, end_time_iso) 元组
+        """
+        now = datetime.now()
+        year = now.year
+
+        if not time_str or not time_str.strip():
+            # 无时间信息，默认今天14:00开始，持续2小时
+            start = now.replace(hour=14, minute=0, second=0, microsecond=0)
+            end = start + timedelta(hours=2)
+            return start.isoformat(), end.isoformat()
+
+        # 模式1：中文日期格式 "7月24日 周五 08:00" 或 "07月24日 周四 19:30"
+        cn_date_match = re.search(r'(\d{1,2})月(\d{1,2})日.*?(\d{1,2}):(\d{2})', time_str)
+        if cn_date_match:
+            month, day, hour, minute = map(int, cn_date_match.groups())
+            try:
+                start = datetime(year, month, day, hour, minute, 0)
+                # 如果日期已过，假设是明年
+                if start < now:
+                    start = start.replace(year=year + 1)
+                end = start + timedelta(hours=2)  # 默认活动时长2小时
+                return start.isoformat(), end.isoformat()
+            except ValueError:
+                pass
+
+        # 模式2：ISO 格式或部分 ISO "2026-07-25 15:00"
+        iso_match = re.search(r'(\d{4})-(\d{2})-(\d{2})[T\s](\d{1,2}):(\d{2})', time_str)
+        if iso_match:
+            y, mo, d, h, mi = map(int, iso_match.groups())
+            start = datetime(y, mo, d, h, mi, 0)
+            end = start + timedelta(hours=2)
+            return start.isoformat(), end.isoformat()
+
+        # 模式3：只有时间 "08:00" 或 "19:30"
+        time_only_match = re.search(r'^(\d{1,2}):(\d{2})$', time_str.strip())
+        if time_only_match:
+            hour, minute = map(int, time_only_match.groups())
+            start = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+            # 如果时间已过，推到明天
+            if start < now:
+                start += timedelta(days=1)
+            end = start + timedelta(hours=2)
+            return start.isoformat(), end.isoformat()
+
+        # 无法解析，返回默认值
+        start = now.replace(hour=14, minute=0, second=0, microsecond=0)
+        end = start + timedelta(hours=2)
+        return start.isoformat(), end.isoformat()
 
     def _infer_status(self, time_str: str) -> str:
         """根据时间推断活动状态"""
