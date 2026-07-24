@@ -331,7 +331,7 @@ class WechatCloudDBClient:
 
     def delete_spam_records(self, collection_name: str, dry_run: bool = False) -> Dict:
         """
-        自动清理垃圾数据
+        自动清理垃圾数据（使用 where 条件批量删除）
 
         Args:
             collection_name: 集合名称
@@ -344,85 +344,101 @@ class WechatCloudDBClient:
         print(f"🧹 自动清理垃圾数据 ({'预览模式' if dry_run else '执行模式'})")
         print("=" * 60)
 
-        # 查询所有记录
-        all_records = self.query_all(collection_name)
+        # 获取当前总数
+        total_count = self.get_count(collection_name)
+        if total_count <= 0:
+            print("\n✅ 集合为空或无法读取，无需清理")
+            return {"total": 0, "spam_count": 0, "deleted": 0, "kept": total_count}
 
-        if not all_records:
-            print("\n✅ 集合为空，无需清理")
-            return {"total": 0, "spam_count": 0, "deleted": 0, "kept": 0}
+        print(f"\n   📊 当前集合共有 {total_count} 条记录")
 
-        # 识别垃圾数据
-        spam_records = []
-        kept_records = []
+        # 定义垃圾数据的删除规则（使用正则表达式）
+        spam_rules = [
+            {
+                "name": "黑名单关键词 (demo/test/若曯等)",
+                # 标题包含这些关键词的视为垃圾
+                "where": {
+                    "title": {
+                        "$regex": "(demo|test|测试|示例|sample|若曯)",
+                        "$options": "i"
+                    }
+                }
+            },
+            {
+                "name": "非文化活动 (观影团/优惠券等)",
+                "where": {
+                    "$or": [
+                        {"title": {"$regex": "(观影团|电影票|优惠券|团购|促销)", "$options": "i"}},
+                        {"organizer": {"$regex": "(观影团|电影票)", "$options": "i"}}
+                    ]
+                }
+            },
+        ]
 
-        for record in all_records:
-            is_spam, reason = self.is_spam_record(record)
+        total_deleted = 0
+        deleted_details = []
 
-            if is_spam:
-                spam_records.append({
-                    "_id": record.get("_id"),
-                    "title": record.get("title", "未知")[:40],
-                    "reason": reason,
-                })
-            else:
-                kept_records.append(record)
+        for rule in spam_rules:
+            rule_name = rule["name"]
+            where_clause = json.dumps(rule["where"], ensure_ascii=False)
 
-        # 输出统计
-        print(f"\n   📊 扫描结果:")
-        print(f"   总记录数: {len(all_records)}")
-        print(f"   ✅ 优质数据: {len(kept_records)}")
-        print(f"   🗑️ 垃圾数据: {len(spam_records)}")
+            print(f"\n   🔍 检查规则: {rule_name}")
 
-        if spam_records:
-            print(f"\n   🗑️ 待删除的垃圾数据:")
-            for i, spam in enumerate(spam_records, 1):
-                print(f"     {i}. [{spam['reason']}] {spam['title']}")
-
-        if dry_run or not spam_records:
-            print(f"\n{'='*60}")
             if dry_run:
-                print(f"🔍 [预览] 将删除 {len(spam_records)} 条垃圾数据")
-            return {
-                "total": len(all_records),
-                "spam_count": len(spam_records),
-                "deleted": 0,
-                "kept": len(kept_records),
-                "dry_run": dry_run,
-            }
-
-        # 执行删除
-        print(f"\n   🗑️ 开始删除...")
-        deleted_count = 0
-        failed_count = 0
-
-        for spam in spam_records:
-            doc_id = spam["_id"]
-            success = self.delete_by_id(collection_name, doc_id)
-
-            if success:
-                deleted_count += 1
-                print(f"     ✅ 已删除: {spam['title']}")
+                print(f"      [预览] where 条件: {where_clause[:80]}...")
+                # 试运行模式下模拟删除
+                try:
+                    count_query = (
+                        'db.collection("' + collection_name + '")'
+                        f".where({where_clause})"
+                        ".count()"
+                    )
+                    result = self._api_call("databasecount", count_query)
+                    match_count = result.get("count", 0)
+                    print(f"      [预览] 匹配 {match_count} 条记录")
+                    total_deleted += match_count
+                    deleted_details.append({"rule": rule_name, "count": match_count})
+                except Exception as e:
+                    print(f"      ⚠️ 预览失败: {e}")
             else:
-                failed_count += 1
-                print(f"     ❌ 删除失败: {spam['title']}")
+                # 实际执行删除
+                try:
+                    delete_query = (
+                        'db.collection("' + collection_name + '")'
+                        f".where({where_clause})"
+                        ".remove()"
+                    )
+
+                    result = self._api_call("databasedelete", delete_query)
+                    deleted_count = result.get("deleted", 0)
+
+                    total_deleted += deleted_count
+                    deleted_details.append({"rule": rule_name, "count": deleted_count})
+
+                    if deleted_count > 0:
+                        print(f"      ✅ 已删除 {deleted_count} 条记录")
+                    else:
+                        print(f"      ℹ️ 无匹配记录")
+
+                except Exception as e:
+                    print(f"      ❌ 删除失败: {e}")
+                    deleted_details.append({"rule": rule_name, "error": str(e)})
 
         # 输出最终统计
         final_count = self.get_count(collection_name)
 
         print(f"\n{'='*60}")
-        print(f"✅ 清理完成！")
-        print(f"   删除: {deleted_count} 条")
-        print(f"   失败: {failed_count} 条")
-        print(f"   保留: {len(kept_records)} 条")
-        print(f"   集合总数: {final_count} 条")
+        print(f"🧹 清理完成！")
+        print(f"   总删除: {total_deleted} 条")
+        print(f"   保留: {final_count} 条 (原来 {total_count} 条)")
         print(f"{'='*60}")
 
         return {
-            "total": len(all_records),
-            "spam_count": len(spam_records),
-            "deleted": deleted_count,
-            "kept": len(kept_records),
-            "final_count": final_count,
+            "total": total_count,
+            "deleted": total_deleted,
+            "kept": final_count,
+            "details": deleted_details,
+            "dry_run": dry_run,
         }
 
 
