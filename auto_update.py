@@ -21,6 +21,7 @@ import argparse
 import json
 import sys
 import os
+import re
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
@@ -32,6 +33,37 @@ DEFAULT_OUTPUT = DATA_DIR / "auto_scraped_events.jsonl"
 # 云函数配置
 ADMIN_SECRET = "city-humanities-2026"
 FETCH_EVENTS_URL = ""  # 从环境变量或命令行参数获取
+
+# ====== 质量过滤配置 ======
+# 优质机构白名单（优先保留）
+QUALITY_ORGANIZERS = [
+    '理想国', '单向空间', '方所', 'UCCA', 'PAGEONE',
+    'SKP RDV', '三联韬奋', '建投书局', '中信书店',
+    '首都图书馆', '中华书局', '中间美术馆', '蓬蒿剧场',
+    '蜂巢剧场', '国家大剧院', '北京音乐厅', '保利剧院',
+    '郎园', '码字人', '库布里克', '晓书馆', '模范书局',
+    '全民畅读', '西西弗', '言几又', '钟书阁', '上海三联',
+    '博集天卷', '新经典', '读库', '未读', '后浪',
+    '广西师大', '中信出版', '机械工业出版社',
+]
+
+# 垃圾关键词黑名单（直接过滤）
+SPAM_KEYWORDS = [
+    'demo', 'test', '测试', '示例', 'sample',
+    '若曯',  # 乱码/无意义标题
+]
+
+# 最低标题长度（字符数）
+MIN_TITLE_LENGTH = 4
+
+# 必须包含的关键信息（至少满足一项）
+REQUIRED_INFO_PATTERNS = [
+    r'讲座', r'分享会', r'对谈', r'沙龙', r'展览', r'演出',
+    r'工作坊', r'读书会', r'签售', r'放映', r'音乐会', r'戏剧',
+    r'话剧', r'舞剧', r'歌剧', r'艺术', r'文化', r'文学',
+    r'历史', r'哲学', r'电影', r'音乐', r'绘画', r'书法',
+    r'诗歌', r'建筑', r'设计', r'摄影', r'非遗',
+]
 
 
 def run_scraper(source: str = "all", output_file: Path = DEFAULT_OUTPUT) -> int:
@@ -100,6 +132,119 @@ def load_scraped_data(file_path: Path) -> list:
                 print(f"⚠️ 第{line_num}行解析失败: {e}")
 
     return events
+
+
+def filter_quality(events: list) -> tuple:
+    """
+    质量过滤：只保留高质量的文化活动
+
+    过滤规则：
+    1. 白名单机构优先保留
+    2. 黑名单关键词直接过滤
+    3. 标题长度检查
+    4. 内容相关性检查（是否为文化活动）
+
+    Returns:
+        (高质量事件列表, 被过滤的事件列表)
+    """
+    print("\n" + "=" * 60)
+    print("🎯 第二步（增强）：质量过滤与清洗")
+    print("=" * 60)
+
+    high_quality = []
+    filtered = []
+
+    for i, event in enumerate(events):
+        title = event.get('title', '')
+        organizer = event.get('organizer', '')
+        description = event.get('description', '')
+
+        # 规则1：黑名单关键词检测
+        title_lower = title.lower().strip()
+        is_spam = False
+        spam_reason = ""
+
+        for keyword in SPAM_KEYWORDS:
+            if keyword in title_lower:
+                is_spam = True
+                spam_reason = f"包含垃圾关键词: '{keyword}'"
+                break
+
+        if is_spam:
+            filtered.append({
+                'index': i,
+                'title': title,
+                'reason': spam_reason,
+                'level': 'spam'
+            })
+            continue
+
+        # 规则2：标题长度检查
+        if len(title.strip()) < MIN_TITLE_LENGTH:
+            filtered.append({
+                'index': i,
+                'title': title,
+                'reason': f"标题过短 ({len(title.strip())}字符)",
+                'level': 'low_quality'
+            })
+            continue
+
+        # 规则3：纯 emoji 或无意义内容检测
+        # 移除空格和标点后，检查是否只剩下 emoji
+        clean_title = re.sub(r'[\s\W_]+', '', title)
+        if len(clean_title) == 0 or (len(clean_title) < 2 and not any('\u4e00' <= c <= '\u9fff' for c in clean_title)):
+            filtered.append({
+                'index': i,
+                'title': title,
+                'reason': "标题无实质内容",
+                'level': 'low_quality'
+            })
+            continue
+
+        # 规则4：白名单机构优先 + 文化活动相关性
+        is_quality_org = any(org in organizer for org in QUALITY_ORGANIZERS)
+
+        # 检查是否为文化活动（标题/描述中包含文化相关关键词）
+        combined_text = f"{title} {organizer} {description}"
+        is_cultural_event = any(
+            re.search(pattern, combined_text)
+            for pattern in REQUIRED_INFO_PATTERNS
+        )
+
+        # 判断质量等级
+        if is_quality_org or is_cultural_event:
+            event['_quality_score'] = 100 if is_quality_org else 80
+            high_quality.append(event)
+        else:
+            # 不是明确的文化活动，标记为低质量
+            filtered.append({
+                'index': i,
+                'title': title[:40],
+                'reason': "非文化活动或来源不明",
+                'level': 'unclear'
+            })
+
+    # 输出统计
+    print(f"\n   📊 质量过滤结果:")
+    print(f"   ✅ 高质量数据: {len(high_quality)} 条")
+    print(f"   ❌ 被过滤: {len(filtered)} 条")
+
+    if filtered:
+        # 按过滤原因分组统计
+        spam_count = sum(1 for f in filtered if f['level'] == 'spam')
+        low_count = sum(1 for f in filtered if f['level'] == 'low_quality')
+        unclear_count = sum(1 for f in filtered if f['level'] == 'unclear')
+
+        print(f"\n   📋 过滤详情:")
+        print(f"      - 垃圾内容: {spam_count} 条")
+        print(f"      - 低质量: {low_count} 条")
+        print(f"      - 非文化活动: {unclear_count} 条")
+
+        print(f"\n   ⚠️ 被过滤的示例 (前5条):")
+        for f in filtered[:5]:
+            print(f"     - [{f['level']}] {f['title']} : {f['reason']}")
+
+    return high_quality, filtered
 
 
 def validate_events(events: list) -> tuple:
@@ -200,10 +345,11 @@ def push_to_cloud(events: list, dry_run: bool = False) -> dict:
         # 确保集合存在
         client.create_collection("events")
 
-        # 清空旧数据
-        client.delete_all("events")
+        # 注意：不再清空旧数据，改为增量更新
+        # 这样可以保留已有的优质机构数据
+        # client.delete_all("events")  # 已注释：不清空
 
-        # 写入新数据
+        # 写入新数据（增量模式）
         success_count = client.add_many("events", events)
 
         # 验证
@@ -223,7 +369,8 @@ def push_to_cloud(events: list, dry_run: bool = False) -> dict:
         return {"code": -1, "message": error_msg}
 
 
-def generate_report(event_count: int, valid_count: int, push_result: dict, duration: float):
+def generate_report(event_count: int, valid_count: int, push_result: dict, duration: float,
+                    filtered_count: int = 0):
     """生成运行报告"""
     print("\n" + "=" * 60)
     print("📊 运行报告")
@@ -240,7 +387,7 @@ def generate_report(event_count: int, valid_count: int, push_result: dict, durat
 │ 总耗时:   {duration:.1f} 秒
 ├─────────────────────────────────────────────┤
 │ 爬取数据: {event_count} 条
-│ 有效数据: {valid_count} 条
+│ 质量过滤: ✅ {valid_count} 条 / ❌ {filtered_count} 条被过滤
 │ 推送状态: {push_status}
 │ 推送详情: {push_result.get('message', 'N/A')}
 └─────────────────────────────────────────────┘
@@ -320,9 +467,18 @@ def main():
         generate_report(0, 0, {"code": 0, "message": "no data"}, 0)
         sys.exit(0)
 
-    # Step 2: 加载并验证数据
+    # Step 2: 加载并质量过滤
     events = load_scraped_data(args.output)
-    valid_events, errors = validate_events(events)
+    quality_events, filtered_events = filter_quality(events)
+
+    if not quality_events:
+        print("\n⚠️ 所有数据都被质量过滤器拦截，终止流程")
+        print("💡 提示：可能需要调整爬虫目标或放宽过滤规则")
+        generate_report(event_count, 0, {"code": -2, "message": "all filtered by quality check"}, 0)
+        sys.exit(0)
+
+    # Step 3: 数据格式验证
+    valid_events, errors = validate_events(quality_events)
 
     if not valid_events:
         print("\n❌ 所有数据都未通过验证，终止流程")
@@ -335,7 +491,8 @@ def main():
 
     # 生成报告
     duration = (datetime.now() - start_time).total_seconds()
-    generate_report(event_count, len(valid_events), push_result, duration)
+    generate_report(event_count, len(valid_events), push_result, duration,
+                    filtered_count=len(filtered_events))
 
     # 返回退出码
     exit_code = 0 if push_result.get("code") in [0, -2] else 1
