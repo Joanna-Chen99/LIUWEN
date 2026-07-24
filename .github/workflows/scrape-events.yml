@@ -72,7 +72,7 @@ jobs:
         run: |
           pip install requests beautifulsoup4 lxml
 
-# ====== 4. 运行自动更新脚本（爬取+验证+推送）======
+      # ====== 4. 运行自动更新脚本（爬取+验证+推送）======
       - name: 🚀 运行自动更新
         id: scraper
         env:
