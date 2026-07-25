@@ -186,7 +186,7 @@ def _parse_single_item(item, city: str) -> Optional[dict]:
         location_name=location or "待定",
         location_address=f"{city} {location}" if location else city,
         hosts=hosts,
-        organizer=organizer or "豆瓣同城",
+        organizer=organizer or location or "待定",  # 🆕 不再使用"豆瓣同城"作为默认机构名
         category=category,
         tags=_extract_tags(title + " " + description),
         description=description or title,

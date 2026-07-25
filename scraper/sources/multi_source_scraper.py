@@ -328,9 +328,9 @@ class MultiSourceScraper:
                     # 🔧 使用机构识别函数（从 douban_html 导入）
                     # 优先识别优质机构（理想国、单向空间、方所等），而非简单标记"豆瓣同城"
                     organizer_name = _infer_organizer(location_name, title, city)
-                    if not organizer_name or '豆瓣同城' in organizer_name:
-                        # 如果无法识别具体机构，使用场地信息作为备选
-                        organizer_name = location_name if location_name != city else f'豆瓣同城({city})'
+                    if not organizer_name or '豆瓣同城' in organizer_name or '豆瓣小组' in organizer_name:
+                        # 如果无法识别具体机构，使用场地信息作为备选（不再使用"豆瓣同城"）
+                        organizer_name = location_name if location_name and location_name != city else "待定"
 
                     events.append(Event(
                         id=event_id,
