@@ -4,6 +4,18 @@
   <view class="card">
     <view class="detail-title">{{event.title}}</view>
 
+    <!-- 质量评分 -->
+    <view class="quality-score-bar {{qualityScoreLevel}}" wx:if="{{qualityScore > 0}}">
+      <view class="score-number">{{qualityScore}}</view>
+      <view class="score-info">
+        <text class="score-label">活动质量评分</text>
+        <text class="score-level">{{qualityScoreText}}</text>
+      </view>
+      <view class="score-breakdown" wx:if="{{showScoreDetail}}">
+        <text>主持{{scoreBreakdown.host}} | 嘉宾{{scoreBreakdown.guest}} | 内容{{scoreBreakdown.content}} | 场馆{{scoreBreakdown.venue}}</text>
+      </view>
+    </view>
+
     <view style="display: flex; justify-content: space-between; align-items: center; margin-top: 20rpx;">
       <view bindtap="toggleFavorite" style="padding: 16rpx; display: flex; align-items: center;">
         <text style="font-size: 44rpx; color: {{isFavorited ? '#D85A30' : '#CCCCCC'}};">{{isFavorited ? '★' : '☆'}}</text>
@@ -68,6 +80,55 @@
     <view class="section-title">活动简介</view>
     <view class="desc-content">
       <text>{{event.description}}</text>
+    </view>
+  </view>
+
+  <!-- 知识卡片 -->
+  <view class="card knowledge-card" wx:if="{{knowledgeCard}}">
+    <view class="section-title">📚 背景知识</view>
+
+    <!-- 关联作品 -->
+    <view class="kc-work" wx:if="{{knowledgeCard.related_works.length > 0}}" wx:for="{{knowledgeCard.related_works}}" wx:key="name">
+      <view class="kc-work-title">《{{item.name}}》</view>
+      <view class="kc-work-meta">
+        <text>✍️ {{item.author}}</text>
+        <text wx:if="{{item.year}}"> | 📅 {{item.year}}</text>
+        <text wx:if="{{item.genre}}"> | 🎭 {{item.genre}}</text>
+      </view>
+      <view class="kc-insight" wx:if="{{item.why_it_matters}}">
+        <text class="kc-label">💡 为什么重要</text>
+        <text class="kc-content">{{item.why_it_matters}}</text>
+      </view>
+    </view>
+
+    <!-- 好问题清单 -->
+    <view class="kc-questions" wx:if="{{discussionQuestions.length > 0}}">
+      <text class="kc-label">❓ 好的对谈应该聊这些</text>
+      <view class="kc-question-list">
+        <block wx:for="{{discussionQuestions}}" wx:key="*this">
+          <view class="kc-question-item">• {{item}}</view>
+        </block>
+      </view>
+    </view>
+
+    <!-- 跑题警告 -->
+    <view class="kc-warnings" wx:if="{{redFlags.length > 0}}">
+      <text class="kc-label warning">🚩 注意：这些话题可能意味着跑题</text>
+      <view class="kc-warning-list">
+        <block wx:for="{{redFlags}}" wx:key="*this">
+          <view class="kc-warning-item">{{item}}</view>
+        </block>
+      </view>
+    </view>
+
+    <!-- 延伸阅读 -->
+    <view class="kc-reading" wx:if="{{furtherReading.length > 0}}">
+      <text class="kc-label">📖 延伸阅读</text>
+      <view class="kc-reading-list">
+        <block wx:for="{{furtherReading}}" wx:key="*this">
+          <text class="kc-reading-item">《{{item}}》</text>
+        </block>
+      </view>
     </view>
   </view>
 

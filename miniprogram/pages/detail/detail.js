@@ -29,6 +29,254 @@ function parseISOToSeconds(isoStr) {
   return Math.floor((utcMs + tzOffsetMs) / 1000);
 }
 
+/**
+ * 质量评分系统（前端精简版）
+ * 基于主持人、嘉宾、内容、机构四个维度打分
+ */
+function calculateQualityScore(event) {
+  if (!event) return { score: 0, level: '', breakdown: {}, text: '' };
+
+  let hostScore = 6.0;   // 主持人得分
+  let guestScore = 6.0;  // 嘉宾得分
+  let contentScore = 6.0;// 内容得分
+  let venueScore = 6.5;  // 机构得分
+
+  const title = event.title || '';
+  const hosts = event.hosts || [];
+  const organizer = event.organizer || '';
+  const description = event.description || '';
+  const category = event.category || [];
+
+  // ===== 1. 主持人评分 =====
+  const hostStr = hosts.join(' ');
+  
+  // 高质量主持人信号
+  if (/教授|博士|学者|研究员|策展人/.test(hostStr)) {
+    hostScore = 8.5;
+  } else if (/作家|诗人|作者|导演|艺术家|译者/.test(hostStr)) {
+    hostScore = 8.0;
+  } else if (/媒体人|记者|主播|主持|肖瑶|易立竞/.test(hostStr)) {
+    hostScore = 5.5;  // 媒体背景可能跑题
+  }
+
+  // ===== 2. 嘉宾评分 =====
+  hosts.forEach(h => {
+    // 正面信号
+    if (/作家|作者|诗人|小说家|剧作家/.test(h)) guestScore += 0.8;
+    if (/教授|学者|研究员|博士/.test(h)) guestScore += 0.6;
+    if (/诺贝尔|普利策|布克|茅盾|鲁迅/.test(h)) guestScore += 2.0;
+    if (/导演|编剧|艺术家|画家/.test(h)) guestScore += 0.6;
+    
+    // 负面信号
+    if (/媒体人|记者|主播|网红|博主|UP主/.test(h)) guestScore -= 1.2;
+    if (/创业|CEO|创始人|投资人/.test(h)) guestScore -= 1.5;
+  });
+  guestScore = Math.max(0, Math.min(10, guestScore / Math.max(1, hosts.length)));
+
+  // ===== 3. 内容深度评分 =====
+  if (description.length > 200) contentScore += 1.0;
+  if (description.length < 50) contentScore -= 1.5;
+
+  // 聚焦创作过程的关键词
+  const focusKw = ['写作过程', '创作心路', '创作历程', '幕后故事', '文本细读', 
+                   '思想脉络', '核心观点', '田野调查', '研究方法', '艺术手法'];
+  const focusCount = focusKw.filter(kw => description.includes(kw)).length;
+  if (focusCount >= 2) contentScore += 1.5;
+
+  // 空泛词警告
+  const vagueKw = ['畅谈', '分享', '交流', '探讨', '聊聊', '回顾', '感悟', 
+                   '网络暴力', '媒体生涯', '工作回顾'];
+  const vagueCount = vagueKw.filter(kw => description.includes(kw)).length;
+  if (vagueCount >= 3) contentScore -= 1.5;
+
+  // 分类加分
+  if (category.some(c => /学术讲座|新书首发|文本细读|大师课/.test(c))) contentScore += 0.5;
+  if (category.some(c => /签售会|见面会|分享会|沙龙/.test(c))) contentScore -= 0.3;
+
+  contentScore = Math.max(0, Math.min(10, contentScore));
+
+  // ===== 4. 机构口碑评分 =====
+  const highQualityVenues = {
+    '理想国': 9.5, '三联韬奋书店': 9.0, '三联': 9.0,
+    'UCCA': 8.5, '尤伦斯': 8.5,
+    '中间剧场': 8.0, '蜂巢剧场': 8.0, '蓬蒿剧场': 7.5, '鼓楼西剧场': 8.0,
+    '游吟诗人酒吧': 7.5, 'PAGEONE': 7.5, '建投书局': 8.0, 'SKP RDV': 7.5,
+  };
+  const variableVenues = {
+    '方所': 6.5, '1200bookshop': 6.0, '西西弗': 5.5, '言几又': 5.5, '钟书阁': 6.0,
+  };
+
+  for (const [name, score] of Object.entries(highQualityVenues)) {
+    if (organizer.includes(name) || name.includes(organizer)) {
+      venueScore = score;
+      break;
+    }
+  }
+  for (const [name, score] of Object.entries(variableVenues)) {
+    if (organizer.includes(name) || name.includes(organizer)) {
+      venueScore = score;
+      break;
+    }
+  }
+  if (/博物馆|美术馆|图书馆/.test(organizer)) venueScore = 7.5;
+  if (/豆瓣|同城/.test(organizer)) venueScore = 5.0;
+
+  // ===== 计算总分 =====
+  const totalScore = hostScore * 0.25 + guestScore * 0.30 + contentScore * 0.25 + venueScore * 0.20;
+  const roundedScore = Math.round(totalScore * 10) / 10;
+
+  // 等级判定
+  let level, text;
+  if (roundedScore >= 8.5) { level = 'excellent'; text = '强烈推荐 ⭐'; }
+  else if (roundedScore >= 7.0) { level = 'good'; text = '值得参加 ✨'; }
+  else if (roundedScore >= 5.5) { level = 'average'; text = '一般般 😐'; }
+  else if (roundedScore >= 4.0) { level = 'below_average'; text = '可能踩雷 ⚠️'; }
+  else { level = 'poor'; text = '不建议 ❌'; }
+
+  return {
+    score: roundedScore,
+    level: level,
+    text: text,
+    breakdown: {
+      host: Math.round(hostScore * 10) / 10,
+      guest: Math.round(guestScore * 10) / 10,
+      content: Math.round(contentScore * 10) / 10,
+      venue: Math.round(venueScore * 10) / 10,
+    }
+  };
+}
+
+/**
+ * 知识增强系统（前端精简版）
+ * 为活动关联经典作品背景知识
+ */
+function generateKnowledgeCard(event) {
+  if (!event) return null;
+
+  const title = event.title || '';
+  const description = event.description || '';
+  const fullText = `${title} ${description}`;
+
+  // 经典作品数据库（精简版）
+  const worksDB = [
+    {
+      name: '等待戈多',
+      author: '萨缪尔·贝克特 (Samuel Beckett)',
+      year: 1953,
+      genre: '荒诞派戏剧',
+      why_it_matters: '贝克特用极简的语言和场景，揭示了现代人的根本困境：我们在等待一个永远不会来的意义。这不是悲观主义，而是一种残酷的诚实。',
+      good_questions: [
+        '为什么这部1953年的剧作至今仍有震撼力？',
+        '"等待"作为人类生存状态意味着什么？',
+        '语言在剧中如何失效？这说明了什么？'
+      ],
+      red_flags: [],
+      further_reading: ['《莫洛伊》《马龙之死》（贝克特三部曲）', '阿尔比《动物园的故事》']
+    },
+    {
+      name: '另一个国度',
+      author: '杨潇',
+      year: 2026,
+      genre: '非虚构 / 文化观察',
+      why_it_matters: '继《重走》《可能的世界》之后杨潇的最新力作，聚焦德国写作过程中的跨文化思考。',
+      good_questions: [
+        '为什么选择在德国写这本书？德国的知识分子环境如何影响了写作？',
+        '三年走访的具体发现是什么？有哪些颠覆认知的时刻？',
+        '本书的核心论点是什么？与《重走》《可能的世界》有何延续和断裂？',
+        '写作过程中遇到的最大困难是什么？如何克服？'
+      ],
+      red_flags: [
+        '聊媒体行业经历（除非直接关联书中内容）',
+        '聊网络暴力（热点话题但与书无关）',
+        '泛泛而谈"文化交流的重要性"'
+      ],
+      further_reading: ['杨潇《重走》', '杨潇《可能的世界》']
+    },
+    {
+      name: '重走',
+      author: '杨潇',
+      year: 2021,
+      genre: '非虚构 / 旅行文学',
+      why_it_matters: '西南联大精神的当代回响。2018年，杨潇徒步1600公里，重走当年西南联大师生从长沙到昆明的湘黔滇旅行团路线。',
+      good_questions: [
+        '徒步过程中最意外的发现是什么？',
+        '80年前的知识分子的道路选择对今天有什么启示？',
+        '这本书如何改变了你对中国知识分子的理解？'
+      ],
+      red_flags: ['过度聊个人经历而非历史人物'],
+      further_reading: ['《可能的世界》', '《另一个国度》']
+    },
+    {
+      name: '第二性',
+      author: '西蒙娜·德·波伏瓦 (Simone de Beauvoir)',
+      year: 1949,
+      genre: '女性主义哲学',
+      why_it_matters: '"女人不是天生的，而是后天形成的"——这句话改变了半个世纪的性别论述。波伏瓦不是在抱怨男性压迫，而是在进行一场哲学分析。',
+      good_questions: [
+        '"他者"的概念如何解释今天的性别困境？',
+        '存在主义哲学如何影响波伏瓦的女性主义？',
+        '这本书在今天是否过时了？还是更加 relevant？'
+      ],
+      red_flags: [],
+      further_reading: ['朱迪斯·巴特勒《性别麻烦》', '萨特《存在与虚无》']
+    },
+    {
+      name: '雷雨',
+      author: '曹禺',
+      year: 1934,
+      genre: '家庭悲剧 / 现实主义戏剧',
+      why_it_matters: '中国现代话剧成熟的标志。曹禺23岁写出这部作品，其心理深度至今仍令人震撼。它不是简单的反封建，而是关于人如何在结构性困境中走向自我毁灭。',
+      good_questions: [
+        '繁漪是中国文学中最复杂的女性形象之一吗？',
+        '雷雨象征着什么？不可抗拒的命运还是必然的毁灭？',
+        '这部剧在今天看来是否过时？'
+      ],
+      red_flags: [],
+      further_reading: ['曹禺《日出》《原野》', '奥尼尔《进入黑夜的漫长旅程》']
+    },
+    {
+      name: '恋爱的犀牛',
+      author: '廖一梅',
+      year: 1999,
+      genre: '先锋话剧',
+      why_it_matters: '中国当代小剧场运动的里程碑。廖一梅用犀牛隐喻爱情中的执念——明知不可能却无法停止。这在消费主义时代显得尤为珍贵且危险。',
+      good_questions: [
+        '爱情是解放还是毁灭？马路最后的行为如何理解？',
+        '理想主义的代价是什么？',
+        '这部剧对今天的年轻人还有意义吗？'
+      ],
+      red_flags: [],
+      further_reading: ['廖一梅《柔软》《琥珀》']
+    }
+  ];
+
+  // 匹配作品
+  const matchedWorks = [];
+  for (const work of worksDB) {
+    if (fullText.includes(work.name)) {
+      matchedWorks.push(work);
+    }
+  }
+
+  if (matchedWorks.length === 0) return null;
+
+  // 合并所有匹配作品的信息
+  const card = {
+    related_works: matchedWorks.map(w => ({
+      name: w.name,
+      author: w.author,
+      year: w.year,
+      genre: w.genre,
+      why_it_matters: w.why_it_matters
+    })),
+    discussion_questions: matchedWorks.flatMap(w => w.good_questions || []),
+    red_flags: matchedWorks.flatMap(w => w.red_flags || []),
+    furtherReading: [...new Set(matchedWorks.flatMap(w => w.further_reading || []))]
+  };
+
+  return card;
+}
+
 Page({
   data: {
     event: null,
@@ -52,14 +300,37 @@ Page({
         const autoAddCalendar = wx.getStorageSync('auto_add_calendar') || false;
         const hasRegistration = !!(event.registration_url);
 
+        // 📊 计算活动质量评分
+        const qualityResult = calculateQualityScore(event);
+        
+        // 📚 生成知识增强卡片
+        const knowledgeCard = generateKnowledgeCard(event);
+
         this.setData({
           event,
           timeRange,
           isFavorited: app.isFavorite(event.id),
           inCalendar,
           autoAddCalendar,
-          hasRegistration
+          hasRegistration,
+          // 质量评分
+          qualityScore: qualityResult.score,
+          qualityScoreLevel: qualityResult.level,
+          qualityScoreText: qualityResult.text,
+          scoreBreakdown: qualityResult.breakdown,
+          showScoreDetail: true,  // 显示分项得分
+          // 知识卡片
+          knowledgeCard: knowledgeCard,
+          discussionQuestions: knowledgeCard ? knowledgeCard.discussionQuestions : [],
+          redFlags: knowledgeCard ? knowledgeCard.redFlags : [],
+          furtherReading: knowledgeCard ? knowledgeCard.furtherReading : [],
         });
+
+        console.log(`📊 活动评分: ${qualityResult.score}/10 [${qualityResult.text}]`);
+        console.log(`   分项: 主持${qualityResult.breakdown.host} | 嘉宾${qualityResult.breakdown.guest} | 内容${qualityResult.breakdown.content} | 场馆${qualityResult.breakdown.venue}`);
+        if (knowledgeCard) {
+          console.log(`📚 关联作品: ${knowledgeCard.related_works.map(w => w.name).join(', ')}`);
+        }
 
         wx.setNavigationBarTitle({
           title: '城市人文日历'
