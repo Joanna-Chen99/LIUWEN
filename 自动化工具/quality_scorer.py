@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-城市人文日历 - 活动质量评分系统 (Quality Scorer v1.0)
+城市人文日历 - 活动质量评分系统 (Quality Scorer v2.0)
 =====================================================
 基于多维度分析，为文化活动打分（0-10分），帮助用户筛选高质量活动
 
+🆕 v2.0 核心改进：
+- 角色区分：主讲人/主持人/对谈嘉宾分别评分，不再简单平均
+- 互动质量模型：主持人质量决定对话方向，但不拉低主讲人个人得分
+- 嘉宾保护机制：作者/艺术家的个人贡献独立评估
+
 评分维度：
 1. 主持人水平 (权重 25%) - 提问能力、专业背景、准备程度
-2. 嘉宾质量 (权重 30%) - 领域权威性、实质作品、历史表现
+2. 嘉宾质量 (权重 30%) - 分层评估：主讲人(60%) + 对谈嘉宾(40%)
 3. 内容深度 (权重 25%) - 聚焦度、信息密度、预期价值
 4. 机构口碑 (权重 20%) - 场馆历史质量、内容定位
 
@@ -334,41 +339,204 @@ class QualityScorer:
         else:
             return 6.5, f"❓ {host_name}: 未知主持人，质量不确定"
     
-    def _score_guests(self, hosts: List[str], category: List[str]) -> tuple:
-        """评分：嘉宾质量"""
+    def _score_guests(self, hosts: List[str], category: List[str], title: str = "") -> tuple:
+        """
+        🆕 v2.0 嘉宾质量评分 - 角色区分版
+        
+        核心改进：
+        1. 自动识别角色：主讲人（作者/导演）vs 主持人 vs 对谈嘉宾
+        2. 分层评分：主讲人(60%权重) + 对谈嘉宾(40%权重)
+        3. 嘉宾保护：主讲人个人得分不被其他人拉低
+        4. 互动惩罚：主持人差 → 对谈嘉宾整体打折
+        
+        Returns:
+            (加权得分, 详细分析文本)
+        """
         if not hosts:
             return 5.0, "无嘉宾信息"
         
-        scores = []
-        analyses = []
+        # ============================================================
+        # 第一步：角色识别
+        # ============================================================
+        main_speaker = None      # 主讲人（作者/导演/艺术家）
+        host_person = None       # 主持人
+        dialogue_guests = []     # 对谈嘉宾
         
-        for host in hosts:
-            guest_score = 6.0  # 基础分
-            guest_analysis = []
+        for h in hosts:
+            name = h.strip()
             
-            # 正面信号
-            for signal in self.guest_rules["positive_signals"]:
-                if re.search(signal["pattern"], host):
-                    guest_score += signal["weight"]
-                    guest_analysis.append(f"+{signal['weight']:.1f} {signal['reason']}")
+            # 明确标注为主持人
+            if "主持" in name or name in ["肖瑶", "董卿", "何炅", "汪涵", "谢楠"]:
+                host_person = name
             
-            # 负面信号
-            for signal in self.guest_rules["caution_signals"]:
-                if re.search(signal["pattern"], host):
-                    guest_score += signal["weight"]
-                    guest_analysis.append(f"{signal['weight']:.1f} {signal['reason']}")
+            # 识别主讲人（基于作品线索或常见模式）
+            elif self._is_main_speaker(name, title):
+                main_speaker = name
             
-            guest_score = max(0, min(10, guest_score))
-            scores.append(guest_score)
-            
-            if guest_analysis:
-                analyses.append(f"{host}({guest_score:.1f}分): {'; '.join(guest_analysis)}")
+            # 其余归为对谈嘉宾
+            else:
+                dialogue_guests.append(name)
         
-        avg_score = sum(scores) / len(scores) if scores else 5.0
+        # 如果没找到明确的主讲人，尝试从标题推断
+        if not main_speaker and len(hosts) >= 1:
+            # 通常标题中出现的名字是主讲人
+            for h in hosts:
+                if h in title or (title and any(part in title.split()[0] if title.split() else "" for part in h.split("·"))):
+                    main_speaker = h
+                    if h in dialogue_guests:
+                        dialogue_guests.remove(h)
+                    break
+            
+            # 还是找不到，取第一个作为主讲人
+            if not main_speaker:
+                main_speaker = hosts[0]
+                if main_speaker in dialogue_guests:
+                    dialogue_guests.remove(main_speaker)
         
-        analysis_text = " | ".join(analyses) if analyses else f"嘉宾: {', '.join(hosts[:3])}"
+        # 如果只剩一个且没主持人，可能就是单人分享
+        if not host_person and len(hosts) == 1:
+            main_speaker = hosts[0]
+            dialogue_guests = []
         
-        return avg_score, analysis_text
+        # ============================================================
+        # 第二步：分别评分
+        # ============================================================
+        analysis_parts = []
+        
+        # --- 主讲人评分 ---
+        if main_speaker:
+            speaker_score, speaker_analysis = _score_individual(main_speaker, is_main_speaker=True)
+            analysis_parts.append(f"🎤 主讲人 {main_speaker}: {speaker_score:.1f}分 - {speaker_analysis}")
+        else:
+            speaker_score = 5.0
+            analysis_parts.append("⚠️ 未识别到主讲人")
+        
+        # --- 对谈嘉宾评分 ---
+        if dialogue_guests:
+            guest_scores = []
+            for g in dialogue_guests:
+                g_score, g_analysis = _score_individual(g, is_main_speaker=False)
+                guest_scores.append(g_score)
+                analysis_parts.append(f"💬 对谈 {g}: {g_score:.1f}分 - {g_analysis}")
+            avg_guest_score = sum(guest_scores) / len(guest_scores)
+        else:
+            avg_guest_score = None  # 无对谈嘉宾
+            analysis_parts.append("✅ 无对谈嘉宾（单人分享或纯讲座）")
+        
+        # --- 主持人影响（互动质量系数）---
+        interaction_penalty = 1.0  # 默认无惩罚
+        if host_person:
+            host_score_data = self._get_host_score(host_person)
+            host_score = host_score_data["score"]
+            
+            # 主持人差 → 对话质量打折
+            if host_score < 6.0:
+                interaction_penalty = 0.80 + (host_score / 50)  # 5分→0.9, 4分→0.88
+                analysis_parts.append(
+                    f"🎙️ 主持人 {host_person}: {host_score:.1f}分 → "
+                    f"互动质量×{interaction_penalty:.2f}（主持人可能跑题）"
+                )
+            elif host_score < 7.0:
+                interaction_penalty = 0.92
+                analysis_parts.append(
+                    f"🎙️ 主持人 {host_person}: {host_score:.1f}分 → "
+                    f"互动质量×{interaction_penalty:.2f}（需注意提问方向）"
+                )
+            else:
+                analysis_parts.append(
+                    f"🎙️ 主持人 {host_person}: {host_score:.1f}分 → 优质主持"
+                )
+        
+        # ============================================================
+        # 第三步：计算加权总分
+        # ============================================================
+        if avg_guest_score is not None:
+            # 有对谈嘉宾：主讲人60% + 对谈嘉宾40%，再乘以互动系数
+            raw_score = speaker_score * 0.6 + avg_guest_score * 0.4
+            final_score = raw_score * interaction_penalty
+            analysis_parts.append(
+                f"📊 嘉宾得分: {speaker_score:.1f}×0.6 + {avg_guest_score:.1f}×0.4 = "
+                f"{raw_score:.1f} × {interaction_penalty:.2f} = **{final_score:.1f}**"
+            )
+        else:
+            # 无对谈嘉宾：直接用主讲人分数
+            final_score = speaker_score * interaction_penalty
+            analysis_parts.append(f"📊 嘉宾得分: {final_score:.1f}（主讲人单独评分）")
+        
+        return round(min(10, max(0, final_score)), 1), " | ".join(analysis_parts)
+    
+    def _is_main_speaker(self, name: str, title: str) -> bool:
+        """
+        🆕 v2.0 改进版 - 判断是否为主讲人（作者/导演/艺术家）
+        
+        优先级：
+        1. 明确的创作者头衔（作家/作者/学者）
+        2. 标题中出现的名字（通常是主讲人）
+        3. 已知创作者数据库匹配
+        """
+        # 去掉括号内的修饰语，提取纯名字
+        clean_name = re.sub(r"[（(].*?[）)]", "", name).strip()
+        
+        # ========== 第一优先级：明确创作者头衔 ==========
+        author_indicators = [
+            "作家", "作者", "学者", "教授", "博士", "诗人",
+            "导演", "艺术家", "画家", "作曲家", "建筑师",
+        ]
+        
+        # 检查原始名称（包含头衔）
+        if any(ind in name for ind in author_indicators):
+            return True
+        
+        # ========== 第二优先级：已知创作者数据库 ==========
+        known_creators = [
+            "杨潇",   # 《重走》《可能的世界》《另一个国度》作者
+            "许知远", # 理想国创始人，作家
+            "刘瑜",   # 清华教授，《可能的历史》作者
+            "梁文道", # 作家，文化评论人
+            "熊培云", # 作家，自由主义者
+            "陈丹青", # 艺术家，作家
+            "木心",   # 诗人，作家
+            "阿乙",   # 作家
+            "双雪涛", # 作家
+            "班宇",   # 作家
+        ]
+        
+        if clean_name in known_creators or name in known_creators:
+            return True
+        
+        # ========== 第三优先级：标题匹配 ==========
+        if title and clean_name and (clean_name in title or name in title):
+            return True
+        
+        # 特殊处理：如果名字在hosts列表中且标题格式像"××新书分享"
+        if title and any(kw in title for kw in ["新书", "首发", "分享会", "对谈"]):
+            # 通常第一个非主持人的是主讲人
+            return True
+        
+        return False
+    
+    def _get_host_score(self, host_name: str) -> dict:
+        """查询主持人数据库"""
+        # 在主持人数据库中查找
+        for category, host_list in self.host_db.items():
+            for host_info in host_list:
+                if host_name == host_info["name"] or any(alias in host_name for alias in host_info.get("aliases", [])):
+                    return {
+                        "score": host_info["score"],
+                        "category": category,
+                        "reason": host_info.get("reason", ""),
+                        "warning": host_info.get("warning", ""),
+                    }
+        
+        # 未在数据库中，基于头衔推断
+        if any(kw in host_name for kw in ["教授", "博士", "学者", "研究员"]):
+            return {"score": 8.0, "category": "inferred", "reason": "学术背景"}
+        elif any(kw in host_name for kw in ["媒体", "记者", "主持", "主播"]):
+            return {"score": 5.5, "category": "inferred", "reason": "媒体背景"}
+        elif any(kw in host_name for kw in ["作家", "诗人", "作者"]):
+            return {"score": 7.5, "category": "inferred", "reason": "创作者"}
+        else:
+            return {"score": 6.5, "category": "unknown", "reason": "未知"}
     
     def _score_content(self, title: str, description: str, category: List[str]) -> tuple:
         """评分：内容深度"""
@@ -562,6 +730,133 @@ class QualityScorer:
 
 
 # ============================================================
+# 🆕 v2.0 个人评分函数（独立于角色）
+# ============================================================
+
+def _score_individual(name: str, is_main_speaker: bool = False) -> tuple:
+    """
+    🆕 v2.0 改进版 - 评估单个嘉宾的个人质量
+    
+    核心改进：
+    - 创作者身份优先：即使有媒体背景，也先按创作者评分
+    - 转型创作者特殊处理：记者→作家 这类人应该得高分
+    - 已知作品加成：有经典作品的更高
+    """
+    base_score = 6.0
+    analysis_parts = []
+    
+    # 提取纯名字（去掉头衔）
+    clean_name = re.sub(r"[（(].*?[）)]", "", name).strip()
+    
+    # ========== 🌟 特殊规则：已知创作者数据库（最高优先级）==========
+    known_creators_db = {
+        "杨潇": {
+            "base_score": 7.8,
+            "reason": "《重走》《可能的世界》《另一个国度》作者，非虚构写作代表人物",
+            "bonus_if_main": 0.5,  # 如果是主讲人额外加分
+        },
+        "许知远": {
+            "base_score": 8.5,
+            "reason": "理想国创始人，《十三邀》主理，深度文化评论人",
+            "bonus_if_main": 0.3,
+        },
+        "刘瑜": {
+            "base_score": 9.0,
+            "reason": "清华教授，《可能的历史》《民主的细节》学术著作",
+            "bonus_if_main": 0.3,
+        },
+        "梁文道": {
+            "base_score": 8.2,
+            "reason": "资深文化评论人，读书会主理，《思享家》系列",
+            "bonus_if_main": 0.3,
+        },
+        "易立竞": {
+            "base_score": 4.8,
+            "reason": "知名媒体人，但非创作者，提问可能偏向媒体行业话题",
+            "bonus_if_main": 0.0,
+        },
+        "肖瑶": {
+            "base_score": 4.2,
+            "reason": "媒体背景主持人，历史跑题案例（方所活动）",
+            "bonus_if_main": 0.0,
+        },
+    }
+    
+    # 检查是否在已知创作者数据库中
+    if clean_name in known_creators_db:
+        creator_info = known_creators_db[clean_name]
+        base_score = creator_info["base_score"]
+        analysis_parts.append(f"✅ {clean_name}: {creator_info['reason']}")
+        
+        if is_main_speaker and creator_info["bonus_if_main"] > 0:
+            base_score += creator_info["bonus_if_main"]
+            analysis_parts.append(f"+{creator_info['bonus_if_main']:.1f} 主讲人加成")
+        
+        return round(base_score, 1), " | ".join(analysis_parts)
+    
+    # ========== 正面信号（通用） ==========
+    positive_signals = [
+        # 创作者（高分）
+        {"pattern": "作家|作者", "weight": +1.5, "reason": "有实质作品"},
+        {"pattern": "学者|教授|博士", "weight": +1.5, "reason": "学术背景"},
+        {"pattern": "诗人", "weight": +1.2, "reason": "诗歌创作"},
+        {"pattern": "导演|艺术家|画家", "weight": +1.3, "reason": "艺术创作者"},
+        
+        # 国际认可
+        {"pattern": "诺贝尔|普利策|布克奖|龚古尔", "weight": +2.0, "reason": "国际顶级奖项得主"},
+        {"pattern": "茅盾|鲁迅|老舍", "weight": +1.8, "reason": "国内重要文学奖项"},
+    ]
+    
+    # ========== 负面信号（通用，但不覆盖创作者身份）==========
+    caution_signals = [
+        {"pattern": "网红|博主|KOL", "weight": -1.5, "reason": "流量导向，内容质量不稳定"},
+        {"pattern": "营销|策划|运营", "weight": -1.0, "reason": "商业角色，可能偏向推广"},
+    ]
+    
+    # ⚠️ 特殊处理："媒体人/记者" 只有在非创作者时才扣分
+    is_creator = any(re.search(p["pattern"], name) for p in positive_signals[:4])
+    
+    if not is_creator:
+        caution_signals.append(
+            {"pattern": "媒体人|记者|主播", "weight": -1.2, "reason": "传播者身份，可能缺乏原创观点"}
+        )
+    
+    # 应用正面信号
+    for signal in positive_signals:
+        if re.search(signal["pattern"], name):
+            base_score += signal["weight"]
+            analysis_part = f"+{signal['weight']:.1f} {signal['reason']}"
+            
+            # 主讲人额外加成
+            if is_main_speaker and signal["weight"] > 1.0:
+                base_score += 0.3
+                analysis_part += "(主讲+0.3)"
+            
+            analysis_parts.append(analysis_part)
+    
+    # 应用负面信号
+    for signal in caution_signals:
+        if re.search(signal["pattern"], name):
+            base_score += signal["weight"]
+            analysis_parts.append(f"{signal['weight']:.1f} {signal['reason']}")
+    
+    # ========== 主讲人标记 ==========
+    if is_main_speaker and base_score >= 7.0:
+        analysis_parts.insert(0, "✅ 主讲人身份保护：个人贡献独立评估")
+    
+    # 限制范围
+    final_score = max(0, min(10, base_score))
+    
+    # 生成分析文本
+    if analysis_parts:
+        analysis_text = " | ".join(analysis_parts)
+    else:
+        analysis_text = "❓ 信息不足，基于默认分"
+    
+    return round(final_score, 1), analysis_text
+
+
+# ============================================================
 # 测试 / 使用示例
 # ============================================================
 if __name__ == "__main__":
@@ -606,26 +901,38 @@ if __name__ == "__main__":
     
     scorer = QualityScorer()
     
-    print("=" * 60)
-    print("📊 活动质量评分系统 v1.0 - 测试报告")
-    print("=" * 60)
+    print("=" * 70)
+    print("📊 活动质量评分系统 v2.0 - 测试报告")
+    print("   🆕 新增：角色区分 + 互动质量模型 + 嘉宾保护机制")
+    print("=" * 70)
     
-    for label, event in [("❌ 方所活动（踩雷）", event_bad), ("✅ 理想国活动（推荐）", event_good), ("🎭 小众戏剧（感兴趣）", event_niche)]:
-        print(f"\n{'─' * 50}")
+    for label, event in [
+        ("❌ 方所活动（踩雷案例）", event_bad), 
+        ("✅ 理想国活动（推荐）", event_good), 
+        ("🎭 小众戏剧（感兴趣）", event_niche)
+    ]:
+        print(f"\n{'─' * 60}")
         print(f"【{label}】")
-        print(f"{'─' * 50}")
+        print(f"{'─' * 60}")
         report = scorer.score_event(event)
         
         print(f"\n📌 总分: {report.total_score}/10 [{report.level.value}]")
         print(f"\n📊 分项得分:")
-        print(f"   主持人: {report.host_score}/10 (25%)")
-        print(f"   嘉宾:   {report.guest_score}/10 (30%)")
-        print(f"   内容:   {report.content_score}/10 (25%)")
-        print(f"   机构:   {report.venue_score}/10 (20%)")
+        print(f"   主持人: {report.host_score}/10 (权重25%)")
+        print(f"   嘉宾:   {report.guest_score}/10 (权重30%) 🆕 角色区分版")
+        print(f"   内容:   {report.content_score}/10 (权重25%)")
+        print(f"   机构:   {report.venue_score}/10 (权重20%)")
         
         print(f"\n🔍 详细分析:")
         for key, text in report.analysis.items():
-            print(f"   [{key}] {text}")
+            # 嘉宾分析可能很长，分行显示
+            if key == "guest" and len(text) > 80:
+                lines = text.split(" | ")
+                print(f"   [{key}]:")
+                for line in lines:
+                    print(f"      {line}")
+            else:
+                print(f"   [{key}] {text}")
         
         if report.recommendations:
             print(f"\n💡 建议:")
@@ -633,6 +940,6 @@ if __name__ == "__main__":
                 print(f"   • {rec}")
         
         if report.red_flags:
-            print(f"\n🚩 警告:")
+            print(f"\n🚩 红旗警告:")
             for flag in report.red_flags:
-                print(f"   {flag}")
+                print(f"   ⚠️  {flag}")
