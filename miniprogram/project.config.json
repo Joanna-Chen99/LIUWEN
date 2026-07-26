@@ -44,6 +44,7 @@
   },
   "compileType": "miniprogram",
   "cloudfunctionRoot": "cloudfunctions/",
+  "cloudbaseRoot": "cloudfunctions/",
   "appid": "wx90b81ac1399f0efe",
   "projectname": "city-humanities-calendar",
   "libVersion": "3.17.0",
