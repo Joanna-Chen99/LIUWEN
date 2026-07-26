@@ -30,14 +30,19 @@ function parseISOToSeconds(isoStr) {
 }
 
 /**
- * 质量评分系统（前端精简版）
- * 基于主持人、嘉宾、内容、机构四个维度打分
+ * 质量评分系统 v2.0（前端精简版）
+ * 🆕 核心改进：角色区分 + 互动质量模型 + 嘉宾保护机制
+ * 
+ * 不再简单平均所有嘉宾，而是：
+ * - 自动识别：主讲人(作者) vs 主持人 vs 对谈嘉宾
+ * - 分层加权：主讲人(60%) + 对谈嘉宾(40%)
+ * - 互动惩罚：主持人差 → 整体打折
  */
 function calculateQualityScore(event) {
   if (!event) return { score: 0, level: '', breakdown: {}, text: '' };
 
   let hostScore = 6.0;   // 主持人得分
-  let guestScore = 6.0;  // 嘉宾得分
+  let guestScore = 6.0;  // 嘉宾得分（v2.0: 分层计算）
   let contentScore = 6.0;// 内容得分
   let venueScore = 6.5;  // 机构得分
 
@@ -48,30 +53,155 @@ function calculateQualityScore(event) {
   const category = event.category || [];
 
   // ===== 1. 主持人评分 =====
-  const hostStr = hosts.join(' ');
+  let hostPerson = null;  // 识别出的主持人
   
-  // 高质量主持人信号
-  if (/教授|博士|学者|研究员|策展人/.test(hostStr)) {
-    hostScore = 8.5;
-  } else if (/作家|诗人|作者|导演|艺术家|译者/.test(hostStr)) {
-    hostScore = 8.0;
-  } else if (/媒体人|记者|主播|主持|肖瑶|易立竞/.test(hostStr)) {
-    hostScore = 5.5;  // 媒体背景可能跑题
+  for (const h of hosts) {
+    if (/主持/.test(h) || /肖瑶|董卿|何炅|汪涵|谢楠/.test(h)) {
+      hostPerson = h;
+      break;
+    }
+  }
+  
+  if (hostPerson) {
+    // 在主持人数据库中查找
+    if (/肖瑶/.test(hostPerson)) {
+      hostScore = 5.5;  // 历史跑题案例
+    } else if (/媒体|记者|主播/.test(hostPerson)) {
+      hostScore = 5.5;
+    } else if (/教授|博士|学者|策展人/.test(hostPerson)) {
+      hostScore = 8.5;
+    } else if (/作家|诗人|作者/.test(hostPerson)) {
+      hostScore = 8.0;
+    }
+  } else {
+    // 未明确标注主持人，基于组合推断
+    if (hosts.length >= 2) hostScore = 6.5;
+    else hostScore = 5.5;
   }
 
-  // ===== 2. 嘉宾评分 =====
-  hosts.forEach(h => {
-    // 正面信号
-    if (/作家|作者|诗人|小说家|剧作家/.test(h)) guestScore += 0.8;
-    if (/教授|学者|研究员|博士/.test(h)) guestScore += 0.6;
-    if (/诺贝尔|普利策|布克|茅盾|鲁迅/.test(h)) guestScore += 2.0;
-    if (/导演|编剧|艺术家|画家/.test(h)) guestScore += 0.6;
+  // ===== 2. 嘉宾评分 v2.0（角色区分版）=====
+  
+  // 🆕 步骤A: 角色识别
+  let mainSpeaker = null;      // 主讲人（作者/导演/艺术家）
+  let dialogueGuests = [];     // 对谈嘉宾
+  
+  // 📌 已知创作者数据库（与后端 quality_scorer.py 同步）
+  const knownCreators = {
+    '杨潇': { score: 7.8, reason: '《重走》《可能的世界》作者', bonusIfMain: 0.5 },
+    '许知远': { score: 8.5, reason: '理想国创始人', bonusIfMain: 0.3 },
+    '刘瑜': { score: 9.0, reason: '清华教授', bonusIfMain: 0.3 },
+    '梁文道': { score: 8.2, reason: '文化评论人', bonusIfMain: 0.3 },
+    '易立竞': { score: 4.8, reason: '媒体人，非创作者', bonusIfMain: 0 },
+    '肖瑶': { score: 4.2, reason: '媒体主持人', bonusIfMain: 0 },
+  };
+  
+  for (const h of hosts) {
+    const cleanName = h.replace(/[（(].*?[）)]/g, '').trim();
     
-    // 负面信号
-    if (/媒体人|记者|主播|网红|博主|UP主/.test(h)) guestScore -= 1.2;
-    if (/创业|CEO|创始人|投资人/.test(h)) guestScore -= 1.5;
-  });
-  guestScore = Math.max(0, Math.min(10, guestScore / Math.max(1, hosts.length)));
+    // 跳过已识别的主持人
+    if (h === hostPerson) continue;
+    
+    // 检查是否为已知创作者
+    if (knownCreators[cleanName] || knownCreators[h]) {
+      mainSpeaker = h;
+      continue;
+    }
+    
+    // 基于头衔判断
+    if (/作家|作者|学者|教授|博士|诗人|导演|艺术家|画家/.test(h)) {
+      if (!mainSpeaker) mainSpeaker = h;  // 第一个创作者作为主讲人
+      else dialogueGuests.push(h);
+    } else {
+      dialogueGuests.push(h);  // 其余归为对谈嘉宾
+    }
+  }
+  
+  // 如果还没找到主讲人，尝试从标题推断
+  if (!mainSpeaker && hosts.length > 0) {
+    for (const h of hosts) {
+      const cleanName = h.replace(/[（(].*?[）)]/g, '').trim();
+      if (title.includes(cleanName) || title.includes(h)) {
+        mainSpeaker = h;
+        // 从对谈列表中移除
+        const idx = dialogueGuests.indexOf(h);
+        if (idx > -1) dialogueGuests.splice(idx, 1);
+        break;
+      }
+    }
+    // 还是找不到，取第一个非主持人
+    if (!mainSpeaker && hosts[0] !== hostPerson) {
+      mainSpeaker = hosts[0];
+      const idx = dialogueGuests.indexOf(mainSpeaker);
+      if (idx > -1) dialogueGuests.splice(idx, 1);
+    }
+  }
+
+  // 🆕 步骤B: 分别评分
+  let speakerScore = 6.0;   // 主讲人得分
+  let avgGuestScore = null; // 对谈嘉宾平均分
+  
+  // --- 主讲人评分 ---
+  if (mainSpeaker) {
+    const cleanName = mainSpeaker.replace(/[（(].*?[）)]/g, '').trim();
+    const creatorInfo = knownCreators[cleanName] || knownCreators[mainSpeaker];
+    
+    if (creatorInfo) {
+      speakerScore = creatorInfo.score + creatorInfo.bonusIfMain;
+    } else {
+      // 基于头衔通用评分
+      speakerScore = 6.0;
+      if (/作家|作者/.test(mainSpeaker)) speakerScore += 1.5;
+      if (/教授|博士|学者/.test(mainSpeaker)) speakerScore += 1.5;
+      if (/诗人/.test(mainSpeaker)) speakerScore += 1.2;
+      if (/导演|艺术家|画家/.test(mainSpeaker)) speakerScore += 1.3;
+      
+      // 创作者不扣"媒体人"分（转型创作者保护）
+      if (!/作家|作者|学者|教授|诗人|导演|艺术家/.test(mainSpeaker)) {
+        if (/媒体人|记者|主播/.test(mainSpeaker)) speakerScore -= 1.2;
+      }
+    }
+  }
+  
+  // --- 对谈嘉宾评分 ---
+  if (dialogueGuests.length > 0) {
+    let totalGuestPoints = 0;
+    for (const g of dialogueGuests) {
+      let gScore = 6.0;
+      const gClean = g.replace(/[（(].*?[）)]/g, '').trim();
+      const gInfo = knownCreators[gClean] || knownCreators[g];
+      
+      if (gInfo) {
+        gScore = gInfo.score;
+      } else {
+        if (/作家|作者/.test(g)) gScore += 1.5;
+        if (/教授|学者|博士/.test(g)) gScore += 1.5;
+        if (/媒体人|记者|主播/.test(g)) gScore -= 1.2;
+        if (/网红|博主|KOL/.test(g)) gScore -= 1.5;
+      }
+      totalGuestPoints += Math.max(0, Math.min(10, gScore));
+    }
+    avgGuestScore = totalGuestPoints / dialogueGuests.length;
+  }
+  
+  // 🆕 步骤C: 计算加权总分 + 互动惩罚
+  let interactionPenalty = 1.0;
+  
+  if (hostPerson) {
+    if (hostScore < 6.0) {
+      interactionPenalty = 0.90;  // 重度惩罚
+    } else if (hostScore < 7.0) {
+      interactionPenalty = 0.92;  // 轻微惩罚
+    }
+  }
+  
+  if (avgGuestScore !== null) {
+    // 有对谈嘉宾：主讲人60% + 对谈40%，再乘以互动系数
+    const rawScore = speakerScore * 0.6 + avgGuestScore * 0.4;
+    guestScore = Math.max(0, Math.min(10, rawScore * interactionPenalty));
+  } else {
+    // 无对谈嘉宾：直接用主讲人分数
+    guestScore = Math.max(0, Math.min(10, speakerScore * interactionPenalty));
+  }
 
   // ===== 3. 内容深度评分 =====
   if (description.length > 200) contentScore += 1.0;
