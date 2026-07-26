@@ -3,8 +3,8 @@
   flex-direction: column;
   align-items: center;
   min-height: 100vh;
-  /* 莫兰迪紫渐变 - 加深版 */
-  background: linear-gradient(180deg, #7B6A99 0%, #9D88B5 40%, #F0EBF4 100%);
+  /* 莫兰迪紫渐变 - 再加深版 */
+  background: linear-gradient(180deg, #6A5880 0%, #8A769E 40%, #EBE4F0 100%);
   padding: 120rpx 48rpx 60rpx;
 }
 
@@ -26,7 +26,7 @@
   color: #fff;
   margin-bottom: 16rpx;
   letter-spacing: 4rpx;
-  text-shadow: 0 2rpx 8rpx rgba(90, 75, 110, 0.25);
+  text-shadow: 0 2rpx 8rpx rgba(80, 65, 100, 0.3);
 }
 
 .app-slogan {
@@ -40,7 +40,7 @@
   border-radius: 24rpx;
   padding: 40rpx 32rpx;
   margin-bottom: 60rpx;
-  box-shadow: 0 8rpx 32rpx rgba(123, 106, 153, 0.15);
+  box-shadow: 0 8rpx 32rpx rgba(106, 88, 128, 0.18);
 }
 
 .feature-item {
@@ -71,7 +71,7 @@
   justify-content: center;
   margin-bottom: 40rpx;
   padding: 24rpx 28rpx;
-  background: rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.62);
   border-radius: 16rpx;
   backdrop-filter: blur(10rpx);
   width: auto;  /* 自适应宽度 */
@@ -88,7 +88,7 @@
 /* 协议文字第一行 */
 .check-text {
   font-size: 26rpx;
-  color: #4A3D55;
+  color: #3D324A;  /* 更深的紫灰 */
   line-height: 1.4;
   margin-bottom: 4rpx;
 }
@@ -96,15 +96,15 @@
 /* 协议链接第二行 */
 .check-links {
   font-size: 25rpx;
-  color: #4A3D55;
+  color: #3D324A;  /* 更深的紫灰 */
   line-height: 1.4;
 }
 
-/* 自定义复选框 - 莫兰迪紫加深 */
+/* 自定义复选框 - 莫兰迪紫再加深 */
 .custom-checkbox {
   width: 36rpx;
   height: 36rpx;
-  border: 2.5rpx solid #9D88B5;
+  border: 2.5rpx solid #8A769E;
   border-radius: 6rpx;
   margin-right: 14rpx;
   display: flex;
@@ -116,8 +116,8 @@
 }
 
 .custom-checkbox.checked {
-  background: #7B6A99;
-  border-color: #7B6A99;
+  background: #6A5880;
+  border-color: #6A5880;
 }
 
 .check-mark {
@@ -128,12 +128,12 @@
 }
 
 .link {
-  color: #6B567F;
+  color: #5C4870;  /* 链接色也加深 */
   font-weight: 600;
 }
 
 .link-sep {
-  color: #4A3D55;
+  color: #3D324A;
   margin: 0 6rpx;
 }
 
@@ -141,7 +141,7 @@
   width: 100%;
   height: 96rpx;
   line-height: 96rpx;
-  background: #C4B5CC;  /* 未激活按钮稍深 */
+  background: #B8AAC2;  /* 未激活按钮再深一点 */
   color: #fff;
   font-size: 34rpx;
   font-weight: bold;
@@ -150,9 +150,9 @@
 }
 
 .start-btn.active {
-  /* 莫兰迪紫渐变按钮 - 加深版 */
-  background: linear-gradient(135deg, #7B6A99 0%, #9D88B5 100%);
-  box-shadow: 0 8rpx 24rpx rgba(123, 106, 153, 0.35);
+  /* 莫兰迪紫渐变按钮 - 再加深版 */
+  background: linear-gradient(135deg, #6A5880 0%, #8A769E 100%);
+  box-shadow: 0 8rpx 24rpx rgba(106, 88, 128, 0.38);
 }
 
 .version-text {
