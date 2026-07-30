@@ -76,6 +76,16 @@ Page({
   _onDataReady(events, source) {
     console.log('[index] 数据就绪:', events.length, '条, 来源:', source);
 
+    // 🔍 调试：打印前3条数据的关键字段
+    if (events && events.length > 0) {
+      console.log('[index] 🔍 前3条数据字段检查:');
+      for (let i = 0; i < Math.min(3, events.length); i++) {
+        const e = events[i];
+        console.log(`  [${i+1}] city=${e.city || '❌空'} | time=${e.time || '❌空'} | organizer=${e.organizer || '❌空'}`);
+        console.log(`       title=${(e.title || '').substring(0, 40)}`);
+      }
+    }
+
     this.setData({
       loading: false,
       refreshing: false,
@@ -149,6 +159,9 @@ Page({
       this.data.selectedOrganizer,
       'all'
     );
+
+    // 🔍 调试：打印过滤结果
+    console.log(`[index] 🔍 过滤后: ${events.length}条 (城市=${this.data.currentCity}, 筛选=${this.data.currentFilter}, 机构=${this.data.selectedOrganizer})`);
 
     const now = new Date();
 

@@ -1173,10 +1173,14 @@ App({
     let events = this.globalData.events;
     var currentCity = this.globalData.currentCity || '北京';
 
+    console.log(`[filter] 输入: ${events.length}条, 当前城市: ${currentCity}`);
+
     // 城市筛选
     events = events.filter(function(e) {
       return (e.city || '北京') === currentCity;
     });
+
+    console.log(`[filter] 城市过滤后: ${events.length}条`);
 
     if (filter === 'weekend') {
       const now = new Date();

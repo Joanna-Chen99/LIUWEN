@@ -98,6 +98,54 @@ class WechatCloudDBClient:
 
         return result
 
+    def _clean_record(self, record: Dict) -> Dict:
+        """
+        清洗记录中的特殊字符，避免云数据库查询语法错误
+
+        问题字符：
+        - 中文引号 "" '' (U+201C/U+201D/U+2018/U+2019) → 替换为英文引号或删除
+        - 其他可能导致查询解析问题的字符
+        """
+        cleaned = {}
+
+        # 特殊字符替换映射
+        CHAR_MAP = {
+            '\u201c': '"',   # " (左双引号)
+            '\u201d': '"',   # " (右双引号)
+            '\u2018': "'",   # ' (左单引号)
+            '\u2019': "'",   # ' (右单引号)
+            '\u2014': '--',  # — (破折号)
+            '\u2013': '-',   # – (短破折号)
+            '\u2026': '...',  # … (省略号)
+            '\u3000': ' ',    # （全角空格）
+        }
+
+        for key, value in record.items():
+            if isinstance(value, str):
+                # 逐个替换特殊字符
+                for old, new in CHAR_MAP.items():
+                    value = value.replace(old, new)
+                cleaned[key] = value
+            elif isinstance(value, list):
+                # 递归处理列表中的字符串
+                cleaned[key] = [
+                    self._clean_string_item(item, CHAR_MAP) if isinstance(item, str) else item
+                    for item in value
+                ]
+            elif isinstance(value, dict):
+                # 递归处理字典
+                cleaned[key] = self._clean_record(value)
+            else:
+                cleaned[key] = value
+
+        return cleaned
+
+    def _clean_string_item(self, s: str, char_map: dict) -> str:
+        """清洗单个字符串"""
+        for old, new in char_map.items():
+            s = s.replace(old, new)
+        return s
+
     def create_collection(self, collection_name: str) -> bool:
         """创建集合（如果不存在）"""
         print(f"📁 创建集合 '{collection_name}'...")
@@ -152,8 +200,10 @@ class WechatCloudDBClient:
         batch_size = 20
 
         while deleted < total:
+            # 🔧 修复：使用 where 条件删除，而不是 limit().remove()
             delete_query = (
                 'db.collection("' + collection_name + '")'
+                ".where({})"
                 ".limit(" + str(batch_size) + ")"
                 ".remove()"
             )
@@ -180,15 +230,19 @@ class WechatCloudDBClient:
     def add_many(self, collection_name: str, records: List[Dict]) -> int:
         """批量添加记录"""
         print(f"\n📥 写入 {len(records)} 条记录到 '{collection_name}'...")
-        
+
         success_count = 0
         errors = []
 
         for i, record in enumerate(records, 1):
             try:
+                # 🔧 关键修复：清洗特殊字符，避免查询语法错误
+                cleaned_record = self._clean_record(record)
+
                 # 构建添加语句
-                data_json = json.dumps(record, ensure_ascii=False)
-                
+                # 使用 ensure_ascii=True 避免中文字符导致查询语法错误
+                data_json = json.dumps(cleaned_record, ensure_ascii=True)
+
                 # 处理 _id 字段：如果有自定义 id，用 set；否则用 add
                 if "_id" in record:
                     add_query = (
