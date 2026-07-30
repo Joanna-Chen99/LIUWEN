@@ -26,12 +26,83 @@ import re
 import json
 import time
 import random
+import hashlib
 from typing import List, Dict, Optional, Tuple
 from datetime import datetime, timedelta
 from urllib.parse import quote, urljoin
 
 import requests
 from bs4 import BeautifulSoup
+
+
+# ============================================================
+# 🔧 统一字段标准化函数
+# ============================================================
+
+def generate_event_id(title: str, organizer: str = "") -> str:
+    """根据标题和机构生成唯一ID"""
+    raw = f"{title}_{organizer}_{datetime.now().strftime('%Y%m%d')}"
+    return hashlib.md5(raw.encode()).hexdigest()[:12]
+
+
+def standardize_event(raw_event: Dict, defaults: Dict = None) -> Dict:
+    """
+    将各数据源返回的非标准字段统一转换为标准格式
+
+    标准字段: id, title, time, end_time, location, hosts, organizer,
+             category, tags, description, fee, registration_url, city, source
+    """
+    defaults = defaults or {}
+
+    # 提取/生成 ID
+    event_id = raw_event.get('id') or generate_event_id(
+        raw_event.get('title', ''),
+        raw_event.get('organizer', '')
+    )
+
+    # 标准化时间字段（支持多种命名）
+    time_val = (raw_event.get('time')
+                or raw_event.get('event_time')
+                or raw_event.get('start_time')
+                or '')
+
+    # 标准化地点字段
+    location = raw_event.get('location')
+    if not location or isinstance(location, str):
+        location = {'name': location or defaults.get('location_name', '待定'),
+                    'address': raw_event.get('address', '')}
+    elif isinstance(location, dict):
+        location.setdefault('name', '待定')
+
+    # 标准化机构
+    organizer = raw_event.get('organizer') or defaults.get('organizer', '未知')
+
+    # 标准化城市
+    city = raw_event.get('city') or defaults.get('city', '北京')
+
+    # 构建标准事件对象
+    return {
+        'id': event_id,
+        'title': raw_event.get('title', ''),
+        'time': time_val,
+        'end_time': (raw_event.get('end_time')
+                     or raw_event.get('event_end_time')
+                     or ''),
+        'location': location,
+        'hosts': raw_event.get('hosts', []),
+        'organizer': organizer,
+        'category': raw_event.get('category', ['讲座', '分享会']),
+        'tags': raw_event.get('tags', []),
+        'description': (raw_event.get('description')
+                        or raw_event.get('summary')
+                        or raw_event.get('raw_text', ''))[:800],
+        'fee': raw_event.get('fee', '免费（需报名）'),
+        'registration_url': (raw_event.get('registration_url')
+                             or raw_event.get('url', '')
+                             or raw_event.get('link', '')),
+        'city': city,
+        'source': raw_event.get('source', '多源聚合'),
+    }
 
 
 # ============================================================
@@ -201,14 +272,14 @@ class WeiboScraper:
         return posts
     
     def _parse_event_from_post(self, post: dict, account_name: str) -> Optional[Dict]:
-        """从微博帖子解析活动信息"""
+        """从微博帖子解析活动信息 → 返回标准字段格式"""
         text = post.get('text', '')
-        
+
         # 检查是否包含活动关键词
         activity_keywords = ['分享会', '对谈', '新书', '讲座', '展览', '签售', '沙龙']
         if not any(kw in text for kw in activity_keywords):
             return None
-        
+
         # 提取时间
         time_match = re.search(r'(\d{1,2})月(\d{1,2})日[^\d]*(\d{1,2}):(\d{2})', text)
         event_time = None
@@ -219,21 +290,37 @@ class WeiboScraper:
                 event_time = datetime(year, int(month), int(day), int(hour), int(minute))
             except ValueError:
                 pass
-        
+
         # 提取标题（通常在第一行或 ## 标记内）
         title_match = re.search(r'#([^#]+)#', text)
         title = title_match.group(1) if title_match else text[:50]
-        
+
         # 清理 HTML 标签
         title = re.sub(r'<[^>]+>', '', title)
-        
-        return {
+
+        # 推测机构（从微博账号名）
+        organizer_map = {
+            '理想国imaginist': '理想国',
+            '方所北京店': '方所',
+            '方所广州店': '方所',
+            '单向空间OWSPACE': '单向空间',
+            'UCCA尤伦斯': 'UCCA尤伦斯当代艺术中心',
+        }
+        organizer = organizer_map.get(account_name, account_name)
+
+        # 构建原始事件并标准化
+        raw_event = {
             'title': title.strip(),
             'time': event_time.isoformat() + '+08:00' if event_time else '',
             'description': re.sub(r'<[^>]+>', '', text)[:500],
+            'organizer': organizer,
             'source': f'微博@{account_name}',
-            'raw_text': text,
         }
+
+        return standardize_event(raw_event, defaults={
+            'organizer': organizer,
+            'city': '北京'  # 微博默认北京，后续可优化
+        })
 
 
 class WeChatArticleScraper:
@@ -276,49 +363,127 @@ class WeChatArticleScraper:
         return results
     
     def _parse_article(self, article_elem, keyword: str) -> Optional[Dict]:
-        """解析微信文章，提取活动信息"""
+        """解析微信文章，提取活动信息 → 返回标准字段格式"""
         try:
             # 标题
             title_elem = article_elem.find('h3')
             title = title_elem.get_text(strip=True) if title_elem else ''
-            
+
             # 链接
             link_elem = article_elem.find('a')
             url = link_elem['url'] if link_elem and link_elem.get('url') else ''
-            
+
             # 摘要
             summary_elem = article_elem.find('p', class_='txt-info')
             summary = summary_elem.get_text(strip=True) if summary_elem else ''
-            
-            # 公众号名
+
+            # 公众号名（用于推测机构）
             account_elem = article_elem.find('a', class_='account')
             account = account_elem.get_text(strip=True) if account_elem else ''
-            
-            # 时间
+
+            # 发布时间
             time_elem = article_elem.find('span', class_='s2')
             publish_time = time_elem.get_text(strip=True) if time_elem else ''
-            
+
             # 过滤：必须有活动相关关键词
             activity_keywords = ['活动', '讲座', '分享会', '新书', '对谈', '展览', '沙龙', '招募']
             combined_text = f"{title} {summary}"
             if not any(kw in combined_text for kw in activity_keywords):
                 return None
-            
+
             # 解析活动时间
             event_time = self._extract_time_from_text(f"{title} {summary}")
-            
-            return {
+
+            # 🔧 推测机构和地点
+            organizer = self._guess_organizer_from_account(account)
+            location_name, city = self._guess_location_from_text(f"{title} {summary}", keyword)
+
+            # 返回标准格式
+            raw_event = {
                 'title': title,
+                'time': event_time,
                 'description': summary,
                 'url': url,
-                'account': account,
-                'publish_time': publish_time,
-                'event_time': event_time,
+                'organizer': organizer,
+                'city': city,
                 'source': f'公众号@{account}',
             }
-            
-        except Exception:
+
+            # 使用标准化函数转换
+            return standardize_event(raw_event, defaults={
+                'location_name': location_name,
+                'organizer': organizer,
+                'city': city
+            })
+
+        except Exception as e:
+            # 调试：打印解析失败的错误
+            print(f"      [DEBUG] 文章解析失败: {e}")
             return None
+
+    def _guess_organizer_from_account(self, account: str) -> str:
+        """根据公众号名推测机构"""
+        account_mapping = {
+            '理想国imaginist': '理想国',
+            '理想国': '理想国',
+            '方所北京店': '方所',
+            '方所文化': '方所',
+            'fangsuo_commune': '方所',
+            '单向空间OWSPACE': '单向空间',
+            '单向空间': '单向空间',
+            'owspace_wechat': '单向空间',
+            'UCCArtCenter': 'UCCA尤伦斯当代艺术中心',
+            'pageonebookstore': 'PAGEONE书店',
+            '三联韬奋书店': '三联韬奋书店',
+            'sanliantushu': '三联韬奋书店',
+            'jicbookstore': '建投书局',
+        }
+        for key, org in account_mapping.items():
+            if key.lower() in account.lower():
+                return org
+        return account or '未知'
+
+    def _guess_location_from_text(self, text: str, keyword: str) -> Tuple[str, str]:
+        """从文本中推测地点和城市"""
+        # 常见地点关键词
+        location_patterns = [
+            r'([^，。；\n]{2,20}(?:书店|美术馆|艺术中心|图书馆|画廊|剧场))',
+            r'(?:地点|地址|位置)[：:]\s*([^\n，。;]+)',
+            r'(@[^\n，。;]{2,20})',
+        ]
+
+        for pattern in location_patterns:
+            match = re.search(pattern, text)
+            if match:
+                loc = match.group(1).strip()
+                if len(loc) >= 2:
+                    return loc, self._guess_city_from_loc(loc)
+
+        # 从关键词推测城市
+        city = self._guess_city_from_keyword(keyword)
+        return '待定', city
+
+    def _guess_city_from_loc(self, loc: str) -> str:
+        """从地点名称推测城市"""
+        city_keywords = {
+            '北京': ['北京', '五棵松', '望京', '朝阳', '海淀', '798', '三里屯'],
+            '上海': ['上海', '静安', '徐汇', '浦东', '外滩', '新天地'],
+            '广州': ['广州', '天河', '太古汇', '珠江'],
+            '成都': ['成都', '太古里', '锦江'],
+            '杭州': ['杭州', '西湖'],
+            '深圳': ['深圳', '南山', '福田'],
+        }
+        for city, keywords in city_keywords.items():
+            if any(kw in loc for kw in keywords):
+                return city
+        return '北京'
+
+    def _guess_city_from_keyword(self, keyword: str) -> str:
+        """从搜索关键词推测城市"""
+        for city in ['北京', '上海', '广州', '成都', '杭州', '深圳', '武汉', '长沙', '昆明']:
+            if city in keyword:
+                return city
+        return '北京'
     
     def _extract_time_from_text(self, text: str) -> str:
         """从文本中提取活动时间"""
@@ -394,9 +559,9 @@ class HuodongxingScraper:
         return results
     
     def _parse_search_results(self, soup: BeautifulSoup, query: str) -> List[Dict]:
-        """解析活动行搜索结果页面"""
+        """解析活动行搜索结果页面 → 返回标准字段格式"""
         events = []
-        
+
         # 活动行的事件卡片
         for card in soup.find_all('div', class_='event-list'):
             try:
@@ -404,36 +569,47 @@ class HuodongxingScraper:
                 title_elem = card.find('h2') or card.find('a', class_='title')
                 if not title_elem:
                     continue
-                    
+
                 title = title_elem.get_text(strip=True)
                 link = title_elem.get('href', '')
                 if link and not link.startswith('http'):
                     link = urljoin(self.BASE_URL, link)
-                
+
                 # 时间
                 time_elem = card.find('span', class_='date') or card.find('td', class_='time')
                 event_time = time_elem.get_text(strip=True) if time_elem else ''
-                
+
                 # 地点
                 location_elem = card.find('span', class_='location') or card.find('td', class_='addr')
-                location = location_elem.get_text(strip=True) if location_elem else ''
-                
+                location_name = location_elem.get_text(strip=True) if location_elem else ''
+
                 # 价格
                 price_elem = card.find('span', class_='price')
                 fee = price_elem.get_text(strip=True) if price_elem else ''
-                
-                events.append({
+
+                # 构建原始事件并标准化
+                raw_event = {
                     'title': title,
                     'time': event_time,
-                    'location': location,
-                    'fee': fee,
-                    'registration_url': link,
+                    'description': '',
+                    'url': link,
+                    'fee': fee or '免费',
+                    'organizer': query,  # 用搜索词作为机构名
                     'source': '活动行',
+                }
+
+                event = standardize_event(raw_event, defaults={
+                    'location_name': location_name or f'{query}合作场地',
+                    'organizer': query,
+                    'city': '北京'  # 活动行默认北京，后续可优化
                 })
-                
-            except Exception:
+
+                events.append(event)
+
+            except Exception as e:
+                print(f"      [DEBUG] 活动行卡片解析失败: {e}")
                 continue
-        
+
         return events
 
 
