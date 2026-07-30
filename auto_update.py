@@ -567,7 +567,10 @@ def push_to_cloud(events: list, dry_run: bool = False) -> dict:
             print(f"   集合总数: {final_count} 条")
             return {"code": 0, "message": f"success ({success_count} records)", "count": success_count}
         else:
-            return {"code": -1, "message": "no records written"}
+            # ⚠️ 没有新数据写入 ≠ 错误（可能只是数据已存在）
+            print(f"\n   ℹ️ 无新数据写入（数据已存在或全部重复）")
+            print(f"   集合总数: {final_count} 条（未变）")
+            return {"code": -2, "message": "no new records (all exist)"}  # -2 = 跳过，非错误
 
     except Exception as e:
         error_msg = str(e)
@@ -583,7 +586,7 @@ def generate_report(event_count: int, valid_count: int, push_result: dict, durat
     print("=" * 60)
 
     push_code = push_result.get("code", -1)
-    push_status = "✅ 成功" if push_code == 0 else ("⏭️ 跳过" if push_result.get("dry_run") else "❌ 失败")
+    push_status = "✅ 成功" if push_code == 0 else ("⏭️ 跳过" if push_code in [-2] or push_result.get("dry_run") else "❌ 失败")
 
     report = f"""
 ┌─────────────────────────────────────────────┐
