@@ -132,7 +132,8 @@ def run_scraper(source: str = "all", output_file: Path = DEFAULT_OUTPUT,
     运行多源爬虫抓取活动数据（支持多城市）
 
     Args:
-        source: 数据源（all/douban/huodongxing/elvita）
+        source: 数据源（all/douban/huodongxing/elvita/multi_v2）
+                - multi_v2: 使用新的多源聚合爬虫（公众号+微博+活动行+官网）⭐推荐
         output_file: 输出文件路径
         cities: 要抓取的城市列表（默认 ["北京"]）
 
@@ -152,9 +153,26 @@ def run_scraper(source: str = "all", output_file: Path = DEFAULT_OUTPUT,
         scraper_dir = Path(__file__).parent / "scraper" / "sources"
         sys.path.insert(0, str(scraper_dir))
 
+        # 🆕 v2.0 多源聚合爬虫（优先使用）
+        if source in ["all", "multi_v2", "official"]:
+            print("\n   🆕 使用多源聚合爬虫 v2.0（公众号+微博+活动行+官网）")
+            
+            from multi_source_scraper_v2 import MultiSourceScraperV2
+            
+            scraper_v2 = MultiSourceScraperV2()
+            all_events = scraper_v2.scrape_all(cities=cities)
+            
+            # 保存结果
+            if all_events:
+                with open(output_file, 'w', encoding='utf-8') as f:
+                    for event in all_events:
+                        f.write(json.dumps(event, ensure_ascii=False) + '\n')
+            
+            return len(all_events)
+
+        # v1.0 传统爬虫（兼容旧逻辑）
         from multi_source_scraper import MultiSourceScraper, run_scraper as run_multi
 
-        # 根据参数选择数据源
         if source != "all":
             print(f"   📌 指定数据源: {source}")
 
