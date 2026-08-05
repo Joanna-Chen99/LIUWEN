@@ -109,15 +109,22 @@ class WechatCloudDBClient:
         cleaned = {}
 
         # 特殊字符替换映射
+        # ⚠️ 关键：所有引号类字符（含 ASCII 双引号）必须替换为单引号/方括号
+        #    因为 JSON 字符串用双引号包裹，双引号在 JS eval 时（即使转义为 \"）
+        #    仍可能被错误解析为字符串结束符，导致后续中文泄露到代码层报错
+        #    实测：ASCII 双引号 " (U+0022) 会导致 SyntaxError: Unexpected token 'identifier'
         CHAR_MAP = {
-            '\u201c': '"',   # " (左双引号)
-            '\u201d': '"',   # " (右双引号)
-            '\u2018': "'",   # ' (左单引号)
-            '\u2019': "'",   # ' (右单引号)
-            '\u2014': '--',  # — (破折号)
-            '\u2013': '-',   # – (短破折号)
-            '\u2026': '...',  # … (省略号)
-            '\u3000': ' ',    # （全角空格）
+            '"': "'",        # ASCII双引号 → 单引号（关键修复！）
+            '\u201c': "'",   # " (左双引号) → 单引号（安全）
+            '\u201d': "'",   # " (右双引号) → 单引号（安全）
+            '\u2018': "'",   # ' (左单引号) → 单引号（安全）
+            '\u2019': "'",   # ' (右单引号) → 单引号（安全）
+            '\u300c': "[",   # 「 (左白括号) → 方括号
+            '\u300d': "]",   # 」 (右白括号) → 方括号
+            '\u2014': "--",  # — (破折号)
+            '\u2013': "-",   # – (短破折号)
+            '\u2026': "...",  # … (省略号)
+            '\u3000': " ",    # （全角空格）
         }
 
         for key, value in record.items():
@@ -200,10 +207,11 @@ class WechatCloudDBClient:
         batch_size = 20
 
         while deleted < total:
-            # 🔧 修复：使用 where 条件删除，而不是 limit().remove()
+            # 🔧 修复：使用 _id 存在性作为 where 条件（微信要求非空条件）
+            # HTTP API 使用 MongoDB 操作符风格：$exists
             delete_query = (
                 'db.collection("' + collection_name + '")'
-                ".where({})"
+                ".where({_id: {$exists: true}})"
                 ".limit(" + str(batch_size) + ")"
                 ".remove()"
             )
