@@ -152,22 +152,71 @@ def run_scraper(source: str = "all", output_file: Path = DEFAULT_OUTPUT,
         # 动态导入多源爬虫
         scraper_dir = Path(__file__).parent / "scraper" / "sources"
         sys.path.insert(0, str(scraper_dir))
+        # 🔧 项目根目录也加入 path，便于以包方式导入 douban_html（其内部用相对导入）
+        sys.path.insert(0, str(Path(__file__).parent))
 
-        # 🆕 v2.0 多源聚合爬虫（优先使用）
+        # 🆕 v2.0 多源聚合爬虫（公众号+微博+活动行+官网）
         if source in ["all", "multi_v2", "official"]:
-            print("\n   🆕 使用多源聚合爬虫 v2.0（公众号+微博+活动行+官网）")
-            
-            from multi_source_scraper_v2 import MultiSourceScraperV2
-            
-            scraper_v2 = MultiSourceScraperV2()
-            all_events = scraper_v2.scrape_all(cities=cities)
-            
+            all_events = []
+
+            # 🔧 架构决策（2026-08-05）：
+            #   source="all"（GitHub Actions 默认）只跑【豆瓣HTML】这一条可靠主干。
+            #   原因：v2 多源爬虫（微博/公众号/活动行/官网）在 CI 环境极不稳定，
+            #   返回大量旧文(2016-2023)、非活动内容(招聘/销量排行)、空时间数据，
+            #   严重污染数据库。公众号内容改为「人工投喂」模式：
+            #   用户发链接 → AI 解析 → 手动入库（见 cloud_import / app.js 兜底）。
+            #   如需测试 v2，可显式指定 --source multi_v2。
+
+            if source == "all":
+                try:
+                    from scraper.sources.douban_html import fetch_douban_events
+                    print("\n   📚 抓取豆瓣同城（可靠主干）...")
+                    for city in cities:
+                        try:
+                            city_events = fetch_douban_events(city, max_pages=3)
+                            # 去掉内部 _meta 字段，保持格式一致
+                            city_events = [
+                                {k: v for k, v in e.items() if k != "_meta"}
+                                for e in city_events
+                            ]
+                            all_events.extend(city_events)
+                            print(f"   ✅ 豆瓣({city}): {len(city_events)} 条")
+                        except Exception as ce:
+                            print(f"   ⚠️ 豆瓣({city})抓取失败: {ce}")
+                except Exception as e:
+                    print(f"   ⚠️ 豆瓣爬虫导入/运行失败: {e}")
+
+            else:
+                # multi_v2 / official 模式：跑 v2（需人工确认质量）
+                try:
+                    print("\n   🆕 使用多源聚合爬虫 v2.0（公众号+微博+活动行+官网）")
+                    from scraper.sources.multi_source_scraper_v2 import MultiSourceScraperV2
+                    scraper_v2 = MultiSourceScraperV2()
+                    v2_events = scraper_v2.scrape_all(cities=cities)
+                    # 只保留有有效时间的事件（过滤空时间/旧文）
+                    v2_valid = [e for e in v2_events if e.get("time")]
+                    all_events.extend(v2_valid)
+                    print(f"   ℹ️ v2 抓到 {len(v2_valid)} 条（含有效时间）")
+                except Exception as e:
+                    print(f"   ⚠️ v2 爬虫失败: {e}")
+
+            # 内存去重（避免 v2 与豆瓣抓到同一场活动重复写入）
+            seen = set()
+            deduped = []
+            for ev in all_events:
+                key = (ev.get("title", "")[:20], ev.get("time", "")[:10])
+                if key in seen:
+                    continue
+                seen.add(key)
+                deduped.append(ev)
+            all_events = deduped
+
             # 保存结果
             if all_events:
                 with open(output_file, 'w', encoding='utf-8') as f:
                     for event in all_events:
                         f.write(json.dumps(event, ensure_ascii=False) + '\n')
-            
+
             return len(all_events)
 
         # v1.0 传统爬虫（兼容旧逻辑）

@@ -125,33 +125,47 @@ def _parse_events_list(soup: BeautifulSoup, city: str) -> list[dict]:
 
 
 def _parse_single_item(item, city: str) -> Optional[dict]:
-    """解析单条豆瓣活动"""
-    # 标题
-    title_el = item.select_one(".title a, h3 a, h2 a, .event-title a")
+    """解析单条豆瓣活动（优先使用 itemprop 结构化数据）"""
+    # 标题（优先取 itemprop="summary" 的标准化文本）
+    title_el = item.select_one(".title a span, .title a, .title, h3 a, h2 a, .event-title a")
     if not title_el:
-        title_el = item.select_one(".title, h3, h2, .event-title")
+        title_el = item.select_one(".event-title, h3, h2")
     title = title_el.get_text(strip=True) if title_el else ""
     if not title or len(title) < 4:
         return None
 
     # 链接
     event_url = ""
-    link_el = item.select_one("a[href]")
+    link_el = item.select_one("a[href*='/event/']")
     if link_el:
         href = link_el.get("href", "")
         if href.startswith("http"):
             event_url = href
         elif href.startswith("/"):
-            city_domain = DOUBAN_CITY_URLS.get(city, "").split("/")[2]
-            event_url = f"https://{city_domain}{href}"
+            event_url = f"https://www.douban.com{href}"
 
-    # 时间
-    time_el = item.select_one(".time, .datetime, .event-time, [class*='time']")
-    time_str = time_el.get_text(strip=True) if time_el else ""
+    # 时间（优先用结构化 itemprop="startDate" / endDate）
+    start_el = item.select_one('[itemprop="startDate"]')
+    end_el = item.select_one('[itemprop="endDate"]')
+    if start_el and start_el.get("datetime"):
+        time_iso = _normalize_douban_dt(start_el["datetime"])
+        end_iso = _normalize_douban_dt(end_el["datetime"]) if (end_el and end_el.get("datetime")) else ""
+    else:
+        # 回退：解析文本（注意可能带 "时间：" 前缀，必须用 search 而非 match）
+        time_el = item.select_one(".event-time, [class*='time']")
+        time_str = time_el.get_text(" ", strip=True) if time_el else ""
+        time_iso, end_iso = _parse_douban_time_str(time_str)
 
-    # 地点
-    loc_el = item.select_one(".venue, .location, .address, [class*='loc'], [class*='venue']")
-    location = loc_el.get_text(strip=True) if loc_el else ""
+    # 地点（优先用结构化 itemprop="location" 的 content）
+    loc_meta = item.select_one('[itemprop="location"]')
+    if loc_meta and loc_meta.get("content"):
+        location_full = loc_meta["content"].strip()
+    else:
+        loc_el = item.select_one("li[title]")
+        location_full = loc_el.get("title", "").strip() if loc_el else ""
+    # 提取具体场馆名（去掉城市/区前缀）
+    location_name = _extract_venue_name(location_full, city)
+    location_address = location_full if location_full else city
 
     # 分类图标/文字
     cat_el = item.select_one(".category, .cat, [class*='category']")
@@ -161,20 +175,19 @@ def _parse_single_item(item, city: str) -> Optional[dict]:
     desc_el = item.select_one(".summary, .desc, p")
     description = desc_el.get_text(strip=True)[:300] if desc_el else ""
 
-    # 解析时间
-    time_iso, end_time_iso = _parse_douban_time_str(time_str)
-
     # 推断分类
     category = _infer_category_from_text(title, category_text, description)
 
     # 推断机构
-    organizer = _infer_organizer(location, title, city)
+    organizer = _infer_organizer(location_full, title, city)
 
     # 费用
-    fee = "免费"
-    full_text = f"{title} {description}".lower()
-    if any(w in full_text for w in ["收费", "票价", "元/", "￥"]):
-        fee = "收费（详见活动页）"
+    fee_el = item.select_one(".fee strong")
+    if not fee_el:
+        fee_el = item.select_one(".fee")
+    fee = fee_el.get_text(strip=True) if fee_el else "免费"
+    if not fee:
+        fee = "免费"
 
     # 嘉宾（从标题中提取括号内的名字）
     hosts = _extract_hosts_from_title(title)
@@ -182,11 +195,11 @@ def _parse_single_item(item, city: str) -> Optional[dict]:
     return create_event(
         title=title,
         time=time_iso,
-        end_time=end_time_iso,
-        location_name=location or "待定",
-        location_address=f"{city} {location}" if location else city,
+        end_time=end_iso,
+        location_name=location_name,
+        location_address=location_address,
         hosts=hosts,
-        organizer=organizer or location or "待定",  # 🆕 不再使用"豆瓣同城"作为默认机构名
+        organizer=organizer or location_name or "待定",
         category=category,
         tags=_extract_tags(title + " " + description),
         description=description or title,
@@ -198,8 +211,54 @@ def _parse_single_item(item, city: str) -> Optional[dict]:
     )
 
 
+def _normalize_douban_dt(dt_str: str) -> str:
+    """将豆瓣 itemprop 的 datetime 转为带时区的 ISO 字符串"""
+    dt_str = (dt_str or "").strip()
+    if not dt_str:
+        return ""
+    try:
+        dt = datetime.fromisoformat(dt_str)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=CST)
+        return dt.isoformat()
+    except Exception:
+        return dt_str
+
+
+def _extract_venue_name(location_full: str, city: str) -> str:
+    """从完整地点中提取场馆名（去掉城市/区前缀）"""
+    if not location_full:
+        return "待定"
+    # 格式: "北京 朝阳区 英皇电影城(北京三里屯太古里店)"
+    parts = location_full.split()
+    if len(parts) >= 3:
+        return " ".join(parts[2:]).strip("()")
+    elif len(parts) == 2:
+        return parts[-1].strip("()")
+    return location_full.strip("()")
+
+
+def _safe_future_dt(month: int, day: int, hour: int = 14, minute: int = 0) -> Optional[datetime]:
+    """构造未来的 datetime（自动处理跨年；无效日期返回 None）"""
+    now = datetime.now(CST)
+    try:
+        dt = now.replace(month=month, day=day, hour=hour, minute=minute, tzinfo=CST)
+    except ValueError:
+        return None
+    # 如果算出来是过去（跨年情况），+1 年
+    if dt < now:
+        try:
+            dt = dt.replace(year=dt.year + 1)
+        except ValueError:
+            return None
+    return dt
+
+
 def _parse_douban_time_str(time_str: str) -> tuple[str, str]:
-    """解析豆瓣时间字符串"""
+    """解析豆瓣时间字符串（支持多种格式，自动处理跨年）
+
+    ⚠️ 注意：时间文本常带 "时间：" 前缀，必须用 re.search 而非 re.match
+    """
     now = datetime.now(CST)
 
     if not time_str:
@@ -210,55 +269,45 @@ def _parse_douban_time_str(time_str: str) -> tuple[str, str]:
         )
 
     time_str = time_str.strip()
+    # 去掉 "时间：" 等前缀，定位到第一个 "X月"
+    m_prefix = re.search(r'(\d{1,2})月', time_str)
+    if m_prefix:
+        time_str = time_str[m_prefix.start():]
 
-    # 常见格式:
-    #   "07月25日 周六 14:00-16:30"
-    #   "07月25日 - 09月10日"
-    #   "2026-07-25 14:00"
-    #   "周六 7月25日"
-    #   "07.25 - 08.01"
-
-    # 匹配 "X月X日 周X HH:MM-HH:MM"
-    match = re.match(r'(\d{1,2})月(\d{1,2})日.*?(\d{1,2}):(\d{2})\s*[-~]\s*(\d{1,2}):(\d{2})', time_str)
+    # 格式1: X月X日 周X HH:MM-HH:MM
+    match = re.search(r'(\d{1,2})月(\d{1,2})日.*?(\d{1,2}):(\d{2})\s*[-~]\s*(\d{1,2}):(\d{2})', time_str)
     if match:
         m, d, sh, sm, eh, em = map(int, match.groups())
-        try:
-            dt_start = now.replace(month=m, day=d, hour=sh, minute=sm, tzinfo=CST)
+        dt_start = _safe_future_dt(m, d, sh, sm)
+        if dt_start:
             dt_end = dt_start.replace(hour=eh, minute=em)
             return (dt_start.isoformat(), dt_end.isoformat())
-        except ValueError:
-            pass
 
-    # 匹配 "X月X日 - X月X日"（多日活动）
-    match = re.match(r'(\d{1,2})月(\d{1,2})日\s*[-~]\s*(\d{1,2})月(\d{1,2})日', time_str)
+    # 格式2: X月X日 - X月X日（多日活动）
+    match = re.search(r'(\d{1,2})月(\d{1,2})日\s*[-~]\s*(\d{1,2})月(\d{1,2})日', time_str)
     if match:
         sm, sd, em, ed = map(int, match.groups())
-        try:
-            dt_start = now.replace(month=sm, day=sd, hour=10, minute=0, tzinfo=CST)
-            dt_end = now.replace(month=em, day=ed, hour=18, minute=0, tzinfo=CST)
+        dt_start = _safe_future_dt(sm, sd, 10, 0)
+        dt_end = _safe_future_dt(em, ed, 18, 0)
+        if dt_start and dt_end:
             return (dt_start.isoformat(), dt_end.isoformat())
-        except ValueError:
-            pass
 
-    # 匹配 "X月X日 周X HH:MM"
-    match = re.match(r'(\d{1,2})月(\d{1,2})日.*?(\d{1,2}):(\d{2})', time_str)
+    # 格式3: X月X日 周X HH:MM
+    match = re.search(r'(\d{1,2})月(\d{1,2})日.*?(\d{1,2}):(\d{2})', time_str)
     if match:
         m, d, h, mi = map(int, match.groups())
-        try:
-            dt = now.replace(month=m, day=d, hour=h, minute=mi, tzinfo=CST)
-            return (dt.isoformat(), (dt.replace(hour=h+2)).isoformat())
-        except ValueError:
-            pass
+        dt = _safe_future_dt(m, d, h, mi)
+        if dt:
+            eh = min(h + 2, 23)
+            return (dt.isoformat(), dt.replace(hour=eh).isoformat())
 
-    # 匹配 "X月X日"
-    match = re.match(r'(\d{1,2})月(\d{1,2})日', time_str)
+    # 格式4: X月X日
+    match = re.search(r'(\d{1,2})月(\d{1,2})日', time_str)
     if match:
         m, d = int(match.group(1)), int(match.group(2))
-        try:
-            dt = now.replace(month=m, day=d, hour=14, minute=0, tzinfo=CST)
+        dt = _safe_future_dt(m, d, 14, 0)
+        if dt:
             return (dt.isoformat(), dt.replace(hour=16).isoformat())
-        except ValueError:
-            pass
 
     # 默认值
     default = now + timedelta(days=7)
